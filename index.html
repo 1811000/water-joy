@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#dff1ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Water Joy">
+<meta name="description" content="A calm little water tracker for your day.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<title>Water Joy</title>
+<script>
+  // Apply the saved theme before anything paints (no flash of the wrong theme).
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('waterlog.theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-drop" aria-hidden="true"></span>Water Joy</div>
+    <div class="top-actions">
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="Switch theme"></button>
+      <button type="button" id="menuBtn" class="icon-btn" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero" aria-labelledby="heroTitle">
+      <button type="button" class="glass-wrap" id="glassBtn" aria-label="Tap the glass for a cheer">
+        <svg id="glass" viewBox="0 0 120 200" class="glass" role="img" aria-label="Water glass">
+          <defs>
+            <clipPath id="glassClip"><path d="M14 10 H106 L96 188 Q95.5 194 89 194 H31 Q24.5 194 24 188 Z"/></clipPath>
+            <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" class="wg-top"/><stop offset="1" class="wg-bot"/>
+            </linearGradient>
+          </defs>
+          <g clip-path="url(#glassClip)">
+            <rect class="glass-bg" x="0" y="0" width="120" height="200"/>
+            <g id="waterLevel" class="water-level">
+              <g class="wave-a"><path d="M0 6 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V230 H0Z" fill="url(#waterGrad)" opacity=".55"/></g>
+              <g class="wave-b"><path d="M0 8 q15 -7 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V230 H0Z" fill="url(#waterGrad)"/></g>
+            </g>
+            <g id="bubbles"></g>
+          </g>
+          <path class="glass-line" d="M14 10 H106 L96 188 Q95.5 194 89 194 H31 Q24.5 194 24 188 Z"/>
+          <g id="face" class="face"></g>
+        </svg>
+      </button>
+      <div class="hero-text">
+        <div class="eyebrow" id="heroTitle">Today</div>
+        <div class="hero-num"><span id="heroAmt">0</span><span class="hero-unit" id="heroUnit">ml</span></div>
+        <div class="hero-goal" id="heroGoal"></div>
+        <div class="pill" id="pace"></div>
+      </div>
+      <div class="say" id="say"></div>
+    </section>
+
+    <section class="card" aria-label="Today's log">
+      <div class="card-head">
+        <h2>Today’s log</h2>
+        <button type="button" id="undoBtn" class="btn ghost small">Undo last</button>
+      </div>
+      <ul id="log" class="log"></ul>
+      <div id="logEmpty" class="empty" hidden>Nothing logged yet. Tap a bottle below to start your day!</div>
+    </section>
+
+    <section class="stats" aria-label="Your stats">
+      <div class="stat"><div class="stat-l"><span aria-hidden="true">🔥</span> Streak</div><div class="stat-v" id="stStreak">0</div><div class="stat-s" id="stStreakS">days at goal</div></div>
+      <div class="stat"><div class="stat-l"><span aria-hidden="true">💧</span> 7-day avg</div><div class="stat-v" id="stAvg">0</div><div class="stat-s" id="stAvgS"></div></div>
+      <div class="stat"><div class="stat-l"><span aria-hidden="true">⭐</span> Best day</div><div class="stat-v" id="stBest">0</div><div class="stat-s" id="stBestS"></div></div>
+    </section>
+
+    <section class="card" aria-labelledby="badgeTitle">
+      <div class="card-head"><h2 id="badgeTitle">Badges</h2><span class="muted" id="badgeCount"></span></div>
+      <ul class="badges" id="badges"></ul>
+    </section>
+
+    <section class="card" aria-label="History">
+      <div class="card-head">
+        <h2>History</h2>
+        <div class="seg" role="tablist" aria-label="Range">
+          <button type="button" data-range="7" role="tab">7 days</button>
+          <button type="button" data-range="30" role="tab">30 days</button>
+        </div>
+      </div>
+      <div id="chart" class="chart-wrap"></div>
+      <button type="button" id="tableBtn" class="link-btn" aria-pressed="false">View as table</button>
+    </section>
+
+    <div id="installHint" class="hint" hidden>
+      <div class="hint-text"><b>Put Water Joy on your Home Screen</b><br>Tap <b>Share</b> ⬆︎ then <b>Add to Home Screen</b>.</div>
+      <button type="button" id="hintClose" class="hint-close" aria-label="Dismiss">✕</button>
+    </div>
+
+    <footer class="foot">Your data stays on this device.</footer>
+  </main>
+</div>
+
+<nav class="dock" aria-label="Quick add water">
+  <div class="dock-in">
+    <div class="presets" id="presets"></div>
+    <button type="button" id="otherBtn" class="preset other" aria-label="Add another amount"><b>+</b><span>Other</span></button>
+  </div>
+</nav>
+
+<div id="toast" class="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastAct" class="toast-act" hidden></button></div>
+<div id="badgePop" class="badge-pop" role="status" aria-live="polite"><span class="em" id="bpEm"></span><div><b>New badge!</b><span id="bpName"></span></div></div>
+<div id="updateBar" class="update-bar" role="status" hidden><span>A new version is ready</span><button type="button" id="updateBtn" class="btn primary small">Refresh</button></div>
+<div id="backdrop" class="backdrop" hidden></div>
+
+<div id="addSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
+  <div class="sheet-grab" aria-hidden="true"></div>
+  <div class="card-head"><h2 id="addTitle">Add water</h2><button type="button" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
+  <form id="addForm" autocomplete="off">
+    <div class="stepper">
+      <button type="button" id="stepDown" class="step-btn" aria-label="Less">−</button>
+      <label class="step-val"><input id="addAmt" type="number" inputmode="decimal" min="1" step="any" aria-label="Amount"><span id="addUnit">ml</span></label>
+      <button type="button" id="stepUp" class="step-btn" aria-label="More">+</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <button type="submit" class="btn primary big">Add water</button>
+  </form>
+</div>
+
+<div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-grab" aria-hidden="true"></div>
+  <div class="card-head"><h2 id="sheetTitle">Settings</h2><button type="button" id="sheetClose" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
+
+  <div class="field">
+    <label for="setUnit">Units</label>
+    <select id="setUnit"><option value="ml">Millilitres (ml)</option><option value="oz">Fluid ounces (oz)</option></select>
+  </div>
+  <div class="field">
+    <label for="setGoal">Daily goal <span id="setGoalUnit">ml</span></label>
+    <input id="setGoal" type="number" inputmode="decimal" min="1" step="any">
+  </div>
+  <div class="field">
+    <label>Bottle sizes <span id="setPresetUnit">ml</span></label>
+    <div class="preset-edit" id="presetEdit"></div>
+  </div>
+  <p class="note">The two bottle buttons at the bottom of the screen. Defaults are the Nestlé Pure Life small bottle (600 ml) and large bottle (1.5 L). Change them to match your own bottles.</p>
+  <div class="field-row">
+    <div class="field"><label for="setWake">Wake up</label><input id="setWake" type="time"></div>
+    <div class="field"><label for="setSleep">Bed time</label><input id="setSleep" type="time"></div>
+  </div>
+  <p class="note">Your wake and bed times set the daily pace, so the app can tell if you are ahead or behind.</p>
+
+  <div class="field switch-field">
+    <label for="setSound">Sounds and vibration</label>
+    <input id="setSound" type="checkbox" role="switch">
+  </div>
+  <div class="field switch-field">
+    <label for="setRemind">Reminders while the app is open</label>
+    <input id="setRemind" type="checkbox" role="switch">
+  </div>
+  <div class="field" id="intervalField">
+    <label for="setInterval">Remind me after</label>
+    <select id="setInterval">
+      <option value="15">15 minutes without a drink</option>
+      <option value="30">30 minutes without a drink</option>
+      <option value="45">45 minutes without a drink</option>
+      <option value="60">1 hour without a drink</option>
+      <option value="90">90 minutes without a drink</option>
+      <option value="120">2 hours without a drink</option>
+    </select>
+  </div>
+  <p class="note" id="remindNote"></p>
+
+  <div class="btn-row">
+    <button type="button" id="exportBtn" class="btn">Export backup</button>
+    <button type="button" id="importBtn" class="btn">Import backup</button>
+  </div>
+  <button type="button" id="resetBtn" class="btn danger wide">Erase all data</button>
+</div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
