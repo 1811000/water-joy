@@ -182,6 +182,8 @@ main { display: grid; gap: 14px; }
   background: var(--series-soft); color: var(--ink); font-size: 14px; font-weight: 700;
 }
 .pill.good { background: var(--sun); color: #3b2a00; border: 0; }
+.bottles-left { margin-top: 8px; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.bottles-left[hidden] { display: none; }
 
 /* quick-add dock: fixed to the bottom so one thumb tap logs a drink */
 body { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }

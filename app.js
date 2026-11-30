@@ -317,6 +317,14 @@
         else txt = 'Right on pace';
       }
     }
+    var bl = $('bottlesLeft');
+    if (total >= goal) { bl.hidden = true; }
+    else {
+      var small = toMl(state.settings.presets[0]);   // presets are stored in the display unit
+      var n = Math.ceil(left / small);
+      bl.textContent = n + (n === 1 ? ' small bottle' : ' small bottles') + ' to goal';
+      bl.hidden = false;
+    }
     var paceChanged = pace.textContent !== txt;
     pace.className = cls; pace.textContent = txt;
     if (paceChanged && booted && !reduceMotion) { void pace.offsetWidth; pace.classList.add('bump'); }
