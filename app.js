@@ -543,6 +543,36 @@
   $('backdrop').addEventListener('click', function () { closeSheets(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(); });
 
+  /* swipe a sheet down to close it */
+  document.querySelectorAll('.sheet').forEach(function (sh) {
+    var y0 = null, dy = 0, t0 = 0;
+    function reset() { sh.style.transition = ''; sh.style.transform = ''; }
+    sh.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1 || sh.scrollTop > 0) { y0 = null; return; }
+      y0 = e.touches[0].clientY; dy = 0; t0 = Date.now();
+      sh.style.animation = 'none'; sh.style.transition = 'none';
+    }, { passive: true });
+    sh.addEventListener('touchmove', function (e) {
+      if (y0 === null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy > 0 && sh.scrollTop <= 0) {
+        if (e.cancelable) e.preventDefault();
+        sh.style.transform = 'translateY(' + dy + 'px)';
+      } else { dy = 0; sh.style.transform = ''; }
+    }, { passive: false });
+    function end() {
+      if (y0 === null) return;
+      var fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.5;
+      y0 = null;
+      sh.style.animation = '';
+      if (dy > 90 || fast) { closeSheets(); reset(); }
+      else { sh.style.transition = 'transform .2s ease'; sh.style.transform = ''; setTimeout(reset, 220); }
+      dy = 0;
+    }
+    sh.addEventListener('touchend', end);
+    sh.addEventListener('touchcancel', end);
+  });
+
   function updateRemindNote() {
     var n = $('remindNote');
     if (!state.settings.remind) { n.textContent = ''; return; }

@@ -286,7 +286,7 @@ body.sheet-open .toast { bottom: 24px; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; max-width: 520px; margin: 0 auto;
   background: var(--surface); border-radius: 24px 24px 0 0; padding: 8px 18px calc(20px + env(safe-area-inset-bottom));
   max-height: 88vh; overflow: auto; box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
-  animation: up .25s ease;
+  animation: up .25s ease; overscroll-behavior: contain;
 }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 .sheet-grab { width: 40px; height: 4px; background: var(--axis); border-radius: 4px; margin: 4px auto 12px; }
