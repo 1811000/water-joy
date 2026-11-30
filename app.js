@@ -71,7 +71,15 @@
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function keyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function parseKey(k) { var p = k.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
-  function todayKey() { return keyOf(new Date()); }
+  // Bed time before wake time means you go to bed after midnight (e.g. wake 11:30, bed 3:00).
+  // Until bed time, the "day" is still the one you woke up in.
+  function overnight() { return minutes(state.settings.sleep) < minutes(state.settings.wake); }
+  function logicalNow() {
+    var n = new Date();
+    if (overnight() && n.getHours() * 60 + n.getMinutes() < minutes(state.settings.sleep)) return addDays(n, -1);
+    return n;
+  }
+  function todayKey() { return keyOf(logicalNow()); }
   function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; }
   function timeStr(ts) { return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function minutes(hhmm) { var p = hhmm.split(':'); return +p[0] * 60 + +p[1]; }
@@ -234,7 +242,8 @@
   function expectedFraction() {
     var now = new Date(), m = now.getHours() * 60 + now.getMinutes();
     var w = minutes(state.settings.wake), s = minutes(state.settings.sleep);
-    if (s <= w) return null;
+    if (s === w) return null;
+    if (s < w) { s += 1440; if (m < minutes(state.settings.sleep)) m += 1440; }
     return Math.max(0, Math.min(1, (m - w) / (s - w)));
   }
 
@@ -393,14 +402,14 @@
   /* ---------- render: stats ---------- */
   // Streak: days in a row at goal. Today only counts once reached, but never breaks the streak until the day ends.
   function streakNow() {
-    var goal = state.settings.goal, streak = 0, d = new Date();
+    var goal = state.settings.goal, streak = 0, d = logicalNow();
     if (dayTotal(keyOf(d)) >= goal) streak++;
     d = addDays(d, -1);
     while (dayTotal(keyOf(d)) >= goal && streak < 3650) { streak++; d = addDays(d, -1); }
     return streak;
   }
   function renderStats() {
-    var today = new Date();
+    var today = logicalNow();
     var streak = streakNow();
     $('stStreak').textContent = streak;
     $('stStreakS').textContent = streak === 1 ? 'day at goal' : 'days at goal';
@@ -426,7 +435,7 @@
 
   function renderChart() {
     var wrap = $('chart'); wrap.textContent = '';
-    var today = new Date(), goal = state.settings.goal;
+    var today = logicalNow(), goal = state.settings.goal;
     var days = [];
     for (var i = range - 1; i >= 0; i--) {
       var dt = addDays(today, -i), k = keyOf(dt);
@@ -598,7 +607,7 @@
   ['setWake', 'setSleep'].forEach(function (id) {
     $(id).addEventListener('change', function () {
       var w = $('setWake').value, s = $('setSleep').value;
-      if (!w || !s || minutes(s) <= minutes(w)) { toast('Bed time must be after wake up'); $('setWake').value = state.settings.wake; $('setSleep').value = state.settings.sleep; return; }
+      if (!w || !s || minutes(s) === minutes(w)) { toast('Bed time and wake up can\'t be the same'); $('setWake').value = state.settings.wake; $('setSleep').value = state.settings.sleep; return; }
       state.settings.wake = w; state.settings.sleep = s; save(); render();
     });
   });
@@ -653,12 +662,15 @@
     var s = state.settings;
     if (!s.remind) return;
     var now = new Date(), m = now.getHours() * 60 + now.getMinutes();
-    if (m < minutes(s.wake) || m >= minutes(s.sleep)) return;
+    var wm = minutes(s.wake), sm = minutes(s.sleep);
+    var awake = sm > wm ? (m >= wm && m < sm) : (m >= wm || m < sm);
+    if (!awake) return;
     var k = todayKey();
     if (dayTotal(k) >= s.goal) return;
     var list = dayList(k);
     var lastDrink = list.length ? Math.max.apply(null, list.map(function (e) { return e.t; })) : 0;
-    var wakeTs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, minutes(s.wake)).getTime();
+    var wakeDay = logicalNow();
+    var wakeTs = new Date(wakeDay.getFullYear(), wakeDay.getMonth(), wakeDay.getDate(), 0, wm).getTime();
     var since = Math.max(lastDrink, wakeTs, lastReminder);
     if (Date.now() - since < s.interval * 60000) return;
     lastReminder = Date.now();
