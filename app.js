@@ -38,14 +38,16 @@
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
+  // A real clock time: HH:MM with hours 00-23 and minutes 00-59.
+  function okTime(s) { return typeof s === 'string' && /^\d{2}:\d{2}$/.test(s) && +s.slice(0, 2) < 24 && +s.slice(3) < 60; }
   // Accepts anything (including imported files) and returns a clean state object.
   function sanitize(raw) {
     var out = { settings: Object.assign({}, DEFAULTS), days: {} };
     var st = raw && raw.settings || {};
     if (st.unit === 'ml' || st.unit === 'oz') out.settings.unit = st.unit;
     if (isFinite(st.goal) && st.goal >= 100 && st.goal <= 20000) out.settings.goal = +st.goal;
-    if (/^\d{2}:\d{2}$/.test(st.wake)) out.settings.wake = st.wake;
-    if (/^\d{2}:\d{2}$/.test(st.sleep)) out.settings.sleep = st.sleep;
+    if (okTime(st.wake)) out.settings.wake = st.wake;
+    if (okTime(st.sleep)) out.settings.sleep = st.sleep;
     out.settings.remind = st.remind === true;
     out.settings.sound = st.sound !== false;
     if ([15, 30, 45, 60, 90, 120].indexOf(+st.interval) >= 0) out.settings.interval = +st.interval;
@@ -675,7 +677,9 @@
     var r = new FileReader();
     r.onload = function () {
       try {
-        var incoming = sanitize(JSON.parse(r.result));
+        var parsed = JSON.parse(r.result);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !(parsed.settings || parsed.days)) throw new Error('not a backup');
+        var incoming = sanitize(parsed);
         var n = Object.keys(incoming.days).length;
         if (!confirm('Replace your current data with this backup (' + n + ' days)?')) return;
         state = incoming; save(); render(); closeSheet(); toast('Backup restored');
