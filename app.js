@@ -317,9 +317,13 @@
     tone(660, 0, .1, .08); buzz(10);
   });
 
+  // Button order on the dock: large bottle first (left), small second (right).
+  // The saved order (small, large) stays the same; only the display changes.
+  var DOCK_ORDER = [1, 0];
   function renderPresets() {
     var box = $('presets'); box.textContent = '';
-    state.settings.presets.forEach(function (v, i) {
+    DOCK_ORDER.forEach(function (i, pos) {
+      var v = state.settings.presets[i];
       var b = el('button', 'preset bottle'); b.type = 'button';
       var ic = el('span', 'ico'); ic.innerHTML = BOTTLE_SVG[i];   // static markup, no user data
       b.appendChild(ic);
@@ -328,7 +332,7 @@
       b.title = PRESET_NAMES[i] + ': ' + num(v) + ' ' + unit();
       b.addEventListener('click', function () {
         addWater(toMl(v));
-        var btn = $('presets').children[i];   // render() rebuilt the buttons, so animate the new one
+        var btn = $('presets').children[pos];   // render() rebuilt the buttons, so animate the new one
         if (btn) btn.classList.add('boing');
       });
       box.appendChild(b);
