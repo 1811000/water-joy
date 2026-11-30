@@ -1,6 +1,6 @@
 // Water Joy service worker: caches the app so it opens with no internet.
 // Bump VERSION whenever you change a file so phones pick up the new copy.
-var VERSION = 'water-v16';
+var VERSION = 'water-v17';
 var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
              'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

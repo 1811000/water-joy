@@ -21,6 +21,9 @@
     try { t = localStorage.getItem('waterlog.theme'); } catch (e) {}
     if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
+    var a = null;
+    try { a = localStorage.getItem('waterlog.accent'); } catch (e) {}
+    if (a === 'mint' || a === 'sunset' || a === 'berry') document.documentElement.dataset.accent = a;
   })();
 </script>
 </head>
@@ -100,6 +103,20 @@
       <button type="button" id="tableBtn" class="link-btn" aria-pressed="false">View as table</button>
     </section>
 
+    <section class="card" aria-label="Calendar">
+      <h2 class="fold-h"><button type="button" id="calToggle" class="fold-btn" aria-expanded="false" aria-controls="calBody"><span>Calendar</span><span class="fold-chev" aria-hidden="true">⌄</span></button></h2>
+      <div id="calBody" hidden>
+        <div class="cal-nav">
+          <button type="button" id="calPrev" class="icon-btn" aria-label="Previous month">‹</button>
+          <span id="calMonth" class="cal-month" aria-live="polite"></span>
+          <button type="button" id="calNext" class="icon-btn" aria-label="Next month">›</button>
+        </div>
+        <div id="calGrid" class="cal-grid"></div>
+        <div class="cal-key" aria-hidden="true"><span>Less</span><i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i><span>Goal</span></div>
+        <p class="log-tip" id="calSum"></p>
+      </div>
+    </section>
+
     <div id="installHint" class="hint" hidden>
       <div class="hint-text"><b>Put Water Joy on your Home Screen</b><br>Tap <b>Share</b> ⬆︎ then <b>Add to Home Screen</b>.</div>
       <button type="button" id="hintClose" class="hint-close" aria-label="Dismiss">✕</button>
@@ -130,8 +147,18 @@
       <button type="button" id="stepUp" class="step-btn" aria-label="More">+</button>
     </div>
     <div class="chips" id="chips"></div>
+    <div class="field" id="addTimeField" hidden><label for="addTime">Time</label><input id="addTime" type="time"></div>
     <button type="submit" class="btn primary big">Add water</button>
   </form>
+</div>
+
+<div id="daySheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="dayTitle" hidden>
+  <div class="card-head"><h2 id="dayTitle">Day</h2><button type="button" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
+  <p class="day-sum" id="daySum"></p>
+  <div class="day-bar" aria-hidden="true"><span id="dayFill"></span></div>
+  <ul id="dayLog" class="log"></ul>
+  <div id="dayEmpty" class="empty" hidden>Nothing logged this day.</div>
+  <button type="button" id="dayAdd" class="btn primary big">Add a drink</button>
 </div>
 
 <div id="editSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle" hidden>
@@ -156,6 +183,10 @@
   <div class="field">
     <label for="setUnit">Units</label>
     <select id="setUnit"><option value="ml">Millilitres (ml)</option><option value="oz">Fluid ounces (oz)</option></select>
+  </div>
+  <div class="field">
+    <label id="accentLbl">Colour <span id="accentName" class="muted">Ocean</span></label>
+    <div class="swatches" id="accentPick" role="radiogroup" aria-labelledby="accentLbl"></div>
   </div>
   <div class="field">
     <label for="setGoal">Daily goal <span id="setGoalUnit">ml</span></label>
@@ -200,6 +231,20 @@
   <button type="button" id="resetBtn" class="btn danger wide">Erase all data</button>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<div id="celebrate" class="celebrate" role="dialog" aria-modal="true" aria-labelledby="celTitle" hidden>
+  <div class="cel-card">
+    <div class="cel-em" aria-hidden="true">🎉</div>
+    <h2 id="celTitle">Goal reached!</h2>
+    <p class="cel-msg" id="celMsg"></p>
+    <div class="cel-streak" id="celStreak"></div>
+    <div class="cel-btns">
+      <button type="button" id="celShare" class="btn">Share</button>
+      <button type="button" id="celUndo" class="btn ghost">Undo</button>
+    </div>
+    <button type="button" id="celDone" class="btn primary big">Done</button>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

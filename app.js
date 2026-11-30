@@ -151,7 +151,7 @@
     var cv = document.createElement('canvas'); cv.id = 'confetti';
     var w = cv.width = window.innerWidth, h = cv.height = window.innerHeight;
     document.body.appendChild(cv);
-    var ctx = cv.getContext('2d'), cols = ['#ffc83d', '#ff7a59', '#2a78d6', '#46c38a', '#ff6fa8', '#8f7bff'];
+    var ctx = cv.getContext('2d'), cols = ['#ffc83d', '#ff7a59', getComputedStyle(document.documentElement).getPropertyValue('--series').trim() || '#2a78d6', '#46c38a', '#ff6fa8', '#8f7bff'];
     var ps = [];
     for (var i = 0; i < 90; i++) ps.push({
       x: w / 2 + (Math.random() - .5) * 80, y: h * .62, vx: (Math.random() - .5) * 11, vy: -Math.random() * 14 - 6,
@@ -217,30 +217,30 @@
     (state.days[k] = state.days[k] || []).push({ id: id, t: now, ml: Math.round(ml * 10) / 10, k: kind });
     save();
     var after = dayTotal(k), goal = state.settings.goal;
-    var undo = function () { removeEntry(id); };
     var reached = before < goal && after >= goal;
-    if (reached) toast('Goal reached! You did it! 🎉', 'Undo', undo);
-    else toast(CHEERS[Math.floor(Math.random() * CHEERS.length)] + ' +' + fmtU(ml), 'Undo', undo);
+    // Reaching the goal shows the celebration card instead (it has its own Undo).
+    if (!reached) toast(CHEERS[Math.floor(Math.random() * CHEERS.length)] + ' +' + fmtU(ml), 'Undo', function () { removeEntry(id, k); });
     lastReminder = Date.now();
     freshId = id;
     render();
     var hero = document.querySelector('.hero');
     hero.classList.remove('pulse'); void hero.offsetWidth; hero.classList.add('pulse');
     splash();
-    if (reached) { sfxCheer(); confetti(); } else sfxSplash();
+    if (reached) { sfxCheer(); confetti(); celebrate(id, k, after); } else sfxSplash();
     syncBadges(true); renderBadges();
   }
-  function removeEntry(id) {
-    var k = todayKey();
+  // Remove a drink from a day (today by default).
+  function removeEntry(id, k) {
+    k = k || todayKey();
     state.days[k] = dayList(k).filter(function (e) { return e.id !== id; });
     if (!state.days[k].length) delete state.days[k];
     save(); render();
   }
   function undoLast() {
-    var list = dayList(todayKey());
+    var k = todayKey(), list = dayList(k);
     if (!list.length) return;
     var last = list.reduce(function (a, b) { return b.t > a.t ? b : a; });
-    deleteWithUndo(last.id);
+    deleteWithUndo(last.id, k);
   }
 
   /* ---------- render: today ---------- */
@@ -389,8 +389,14 @@
 
   /* ---------- add sheet: "Other" amount with a stepper ---------- */
   var lastOther = null;   // remembered in the display unit
+  var addKey = null;      // the day being added to (null = today)
   function stepSize() { return unit() === 'oz' ? 1 : 50; }
-  function openAdd() {
+  function openAdd(k) {
+    addKey = k || null;
+    var past = !!addKey && addKey !== todayKey();
+    $('addTitle').textContent = past ? 'Add a drink · ' + parseKey(addKey).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : 'Add water';
+    $('addTimeField').hidden = !past;
+    $('addTime').value = past ? '12:00' : '';
     $('addAmt').value = lastOther != null ? lastOther : (unit() === 'oz' ? 10 : 300);
     $('addUnit').textContent = unit();
     var chips = $('chips'); chips.textContent = '';
@@ -405,7 +411,7 @@
     var v = parseFloat($('addAmt').value); if (!isFinite(v)) v = 0;
     $('addAmt').value = Math.max(stepSize(), Math.round((v + dir * stepSize()) * 10) / 10);
   }
-  $('otherBtn').addEventListener('click', openAdd);
+  $('otherBtn').addEventListener('click', function () { openAdd(); });
   $('stepUp').addEventListener('click', function () { bump(1); });
   $('stepDown').addEventListener('click', function () { bump(-1); });
   $('addForm').addEventListener('submit', function (e) {
@@ -414,10 +420,28 @@
     if (!isFinite(v) || v <= 0) { toast('Enter an amount first'); return; }
     var ml = toMl(v);
     if (ml > 5000) { toast('That is more than 5,000 ml'); return; }
+    var k = addKey, past = !!k && k !== todayKey(), when = null;
+    if (past) { when = pastTime(k, $('addTime').value); if (!when) return; }
     lastOther = v;
+    addKey = null;
     closeSheets();
-    addWater(ml, 2);
+    if (past) addPast(ml, k, when); else addWater(ml, 2);
   });
+  // The time of a drink added to an earlier day. On an overnight day, a time before wake-up is on the next calendar date.
+  function pastTime(k, tm) {
+    if (!okTime(tm)) { toast('Pick a time'); return null; }
+    var dt = addDays(parseKey(k), overnight() && minutes(tm) < minutes(state.settings.wake) ? 1 : 0);
+    dt.setHours(+tm.slice(0, 2), +tm.slice(3), 0, 0);
+    if (dt.getTime() > Date.now() + 60000) { toast('That time has not happened yet'); return null; }
+    return dt;
+  }
+  function addPast(ml, k, dt) {
+    var id = dt.getTime() + '-' + Math.random().toString(36).slice(2, 6);
+    (state.days[k] = state.days[k] || []).push({ id: id, t: dt.getTime(), ml: Math.round(ml * 10) / 10, k: 2 });
+    save(); freshId = id;
+    toast('Added ' + fmtU(ml), 'Undo', function () { removeEntry(id, k); });
+    syncBadges(false); render();
+  }
 
   /* ---------- editable quick buttons (in settings) ---------- */
   function renderPresetEdit() {
@@ -440,30 +464,35 @@
   var LOG_LIMIT = 5, GAP_MIN = 120, logShowAll = false;   // show 5 drinks until "Show all"; mark pauses of 2 h+
   var DROP_SVG = '<svg class="dropi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.5c3.3 4.3 6.2 7.9 6.2 11.6a6.2 6.2 0 0 1-12.4 0c0-3.7 2.9-7.3 6.2-11.6z"/></svg>';
 
-  function renderLog() {
-    var k = todayKey();
+  // Fill a list with the drinks of one day, newest first. Returns how many drinks the day has.
+  function fillLog(ul, k, limit) {
     var all = dayList(k).slice().sort(function (a, b) { return a.t - b.t; });   // oldest first, for the running total
     var runs = {}, run = 0;
     all.forEach(function (e) { run += e.ml; runs[e.id] = run; });
     var newest = all.slice().reverse();
-    var shown = logShowAll ? newest : newest.slice(0, LOG_LIMIT);
-    var ul = $('log'); ul.textContent = '';
+    var shown = limit ? newest.slice(0, limit) : newest;
+    ul.textContent = '';
     shown.forEach(function (e, i) {
-      ul.appendChild(logRow(e, runs[e.id]));
+      ul.appendChild(logRow(e, runs[e.id], k));
       var older = shown[i + 1];
       if (older && e.t - older.t >= GAP_MIN * 60000) ul.appendChild(gapRow(e.t - older.t));
     });
-    $('logEmpty').hidden = all.length > 0;
-    $('logTip').hidden = !all.length;
-    $('undoBtn').disabled = !all.length;
+    return all.length;
+  }
+
+  function renderLog() {
+    var k = todayKey(), n = fillLog($('log'), k, logShowAll ? 0 : LOG_LIMIT);
+    $('logEmpty').hidden = n > 0;
+    $('logTip').hidden = !n;
+    $('undoBtn').disabled = !n;
     var more = $('logMore');
-    more.hidden = all.length <= LOG_LIMIT;
-    more.textContent = logShowAll ? 'Show less' : 'Show all (' + all.length + ')';
+    more.hidden = n <= LOG_LIMIT;
+    more.textContent = logShowAll ? 'Show less' : 'Show all (' + n + ')';
     renderLastDrink();
   }
 
   // One drink: icon, amount and time, the running total with a bar, and a chevron. Tap to edit, swipe left to delete.
-  function logRow(e, runTotal) {
+  function logRow(e, runTotal, k) {
     var goal = state.settings.goal;
     var li = el('li');
     if (e.id === freshId && !reduceMotion) { li.className = 'fresh'; freshId = null; }
@@ -482,9 +511,9 @@
     bar.appendChild(fill); r.appendChild(bar);
     var chev = el('span', 'chev', '›'); chev.setAttribute('aria-hidden', 'true');
     btn.appendChild(ico); btn.appendChild(main); btn.appendChild(r); btn.appendChild(chev);
-    btn.addEventListener('click', function () { openEdit(e.id); });
+    btn.addEventListener('click', function () { openEdit(e.id, k); });
     li.appendChild(del); li.appendChild(btn);
-    bindSwipe(li, btn, del, e.id);
+    bindSwipe(li, btn, del, e.id, k);
     return li;
   }
   // A divider for a long pause between two drinks.
@@ -495,7 +524,7 @@
     return el('li', 'gap', '⏳ ' + parts.join(' ') + ' without water');
   }
   // Swipe a row left to delete it. A short tap (no sideways move) still opens the editor.
-  function bindSwipe(li, btn, del, id) {
+  function bindSwipe(li, btn, del, id, k) {
     var x0 = 0, y0 = 0, dx = 0, drag = false;
     li.addEventListener('touchstart', function (ev) {
       if (ev.touches.length !== 1) return;
@@ -516,7 +545,7 @@
     function end() {
       if (!drag) return;
       drag = false; li.classList.remove('dragging'); btn.style.transition = '';
-      if (dx <= -100) { btn.style.transform = 'translateX(-100%)'; setTimeout(function () { deleteWithUndo(id); }, 160); }
+      if (dx <= -100) { btn.style.transform = 'translateX(-100%)'; setTimeout(function () { deleteWithUndo(id, k); }, 160); }
       else { btn.style.transform = ''; del.style.opacity = ''; }
       dx = 0;
     }
@@ -537,11 +566,12 @@
   }
 
   // Delete with an Undo button in the toast.
-  function deleteWithUndo(id) {
-    var k = todayKey(), e = dayList(k).filter(function (x) { return x.id === id; })[0];
+  function deleteWithUndo(id, k) {
+    k = k || todayKey();
+    var e = dayList(k).filter(function (x) { return x.id === id; })[0];
     if (!e) return;
     var copy = { id: e.id, t: e.t, ml: e.ml, k: e.k, day: k };
-    removeEntry(id);
+    removeEntry(id, k);
     toast('Removed ' + fmtU(copy.ml), 'Undo', function () { restoreEntry(copy); });
   }
   function restoreEntry(en) {
@@ -551,11 +581,12 @@
   }
 
   /* ---------- edit a drink: amount and time ---------- */
-  var editId = null;
-  function openEdit(id) {
-    var e = dayList(todayKey()).filter(function (x) { return x.id === id; })[0];
+  var editId = null, editKey = null;
+  function openEdit(id, k) {
+    k = k || todayKey();
+    var e = dayList(k).filter(function (x) { return x.id === id; })[0];
     if (!e) return;
-    editId = id;
+    editId = id; editKey = k;
     $('editAmt').value = Math.round(toDisp(e.ml) * 10) / 10;
     $('editUnit').textContent = unit();
     var d = new Date(e.t);
@@ -567,7 +598,7 @@
     $('editAmt').value = Math.max(stepSize(), Math.round((v + dir * stepSize()) * 10) / 10);
   }
   function saveEdit() {
-    var k = todayKey(), e = dayList(k).filter(function (x) { return x.id === editId; })[0];
+    var k = editKey || todayKey(), e = dayList(k).filter(function (x) { return x.id === editId; })[0];
     if (!e) { closeSheets(); return; }
     var v = parseFloat($('editAmt').value);
     if (!isFinite(v) || v <= 0) { toast('Enter an amount first'); return; }
@@ -580,7 +611,7 @@
     var nt = addDays(day, off); nt.setHours(+tm.slice(0, 2), +tm.slice(3), 0, 0);
     if (nt.getTime() > Date.now() + 60000) { toast('That time has not happened yet'); return; }
     e.t = nt.getTime(); e.ml = Math.round(ml * 10) / 10;
-    save(); closeSheets(); editId = null;
+    save(); closeSheets(); editId = null; editKey = null;
     toast('Saved');
     syncBadges(false); render();
   }
@@ -588,10 +619,28 @@
   $('editUp').addEventListener('click', function () { editBump(1); });
   $('editDown').addEventListener('click', function () { editBump(-1); });
   $('editDelete').addEventListener('click', function () {
-    var id = editId; editId = null; closeSheets();
-    if (id) deleteWithUndo(id);
+    var id = editId, k = editKey; editId = null; editKey = null; closeSheets();
+    if (id) deleteWithUndo(id, k);
   });
   $('logMore').addEventListener('click', function () { logShowAll = !logShowAll; renderLog(); });
+
+  /* ---------- a day's drinks: open from History or the calendar to look at, fix or add ---------- */
+  var dayKey = null;
+  function openDay(k) {
+    dayKey = k;
+    showSheet('daySheet');
+    fillDay();
+  }
+  function fillDay() {
+    if (!dayKey) return;
+    var k = dayKey, goal = state.settings.goal, tot = dayTotal(k), pct = Math.round(tot / goal * 100);
+    $('dayTitle').textContent = (k === todayKey() ? 'Today, ' : '') + parseKey(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+    $('daySum').textContent = fmtU(tot) + ' of ' + fmtU(goal) + ' · ' + pct + '%';
+    $('dayFill').style.width = Math.min(100, pct) + '%';
+    var n = fillLog($('dayLog'), k, 0);
+    $('dayEmpty').hidden = n > 0;
+  }
+  $('dayAdd').addEventListener('click', function () { openAdd(dayKey); });
 
   /* ---------- render: stats ---------- */
   // Streak: days in a row at goal. Today only counts once reached, but never breaks the streak until the day ends.
@@ -647,7 +696,9 @@
       var th = el('thead'); th.appendChild(hr); t.appendChild(th);
       var tb = el('tbody');
       days.slice().reverse().forEach(function (d) {
-        var r = el('tr');
+        var r = el('tr', 'tap');
+        r.title = 'Open this day';
+        r.addEventListener('click', function () { openDay(d.k); });
         r.appendChild(el('td', '', d.date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })));
         r.appendChild(el('td', '', fmt(d.ml)));
         r.appendChild(el('td', '', d.ml >= goal ? 'Reached' : Math.round(d.ml / goal * 100) + '%'));
@@ -673,9 +724,9 @@
     var cols = el('div', 'cols');
     var tip = el('div', 'tip'); tip.hidden = true;
     days.forEach(function (d, idx) {
-      var c = el('div', 'col'); c.tabIndex = 0;
+      var c = el('div', 'col'); c.tabIndex = 0; c.setAttribute('role', 'button');
       var label = d.date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-      c.setAttribute('aria-label', label + ': ' + fmtU(d.ml) + ', ' + Math.round(d.ml / goal * 100) + ' percent of goal');
+      c.setAttribute('aria-label', label + ': ' + fmtU(d.ml) + ', ' + Math.round(d.ml / goal * 100) + ' percent of goal. Open this day.');
       var hit = el('div', 'hit'), bar = el('div', 'bar');
       var h = d.ml > 0 ? Math.max(3, toDisp(d.ml) / top * CH) : 0;
       bar.style.height = h + 'px'; hit.appendChild(bar); c.appendChild(hit);
@@ -698,17 +749,89 @@
       function hide() { tip.hidden = true; }
       c.addEventListener('mouseenter', show); c.addEventListener('focus', show);
       c.addEventListener('mouseleave', hide); c.addEventListener('blur', hide);
+      c.addEventListener('click', function () { openDay(d.k); });
+      c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDay(d.k); } });
       cols.appendChild(c);
     });
     plot.appendChild(cols); plot.appendChild(tip);
     chart.appendChild(yax); chart.appendChild(plot); wrap.appendChild(chart);
   }
 
+  /* ---------- render: calendar (a month grid, shaded by how much was drunk) ---------- */
+  var calFirst = null;   // the 1st of the month on screen
+  function renderCal() {
+    var today = logicalNow(), tk = keyOf(today);
+    if (!calFirst) calFirst = new Date(today.getFullYear(), today.getMonth(), 1);
+    var y = calFirst.getFullYear(), mo = calFirst.getMonth(), goal = state.settings.goal;
+    $('calMonth').textContent = calFirst.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    $('calNext').disabled = y > today.getFullYear() || (y === today.getFullYear() && mo >= today.getMonth());
+    var grid = $('calGrid'); grid.textContent = '';
+    for (var i = 0; i < 7; i++) grid.appendChild(el('span', 'cal-dow', new Date(2024, 0, 7 + i).toLocaleDateString([], { weekday: 'short' })));
+    for (var b = 0; b < new Date(y, mo, 1).getDay(); b++) grid.appendChild(el('span', 'cal-blank'));
+    var n = new Date(y, mo + 1, 0).getDate(), hit = 0;
+    for (var d = 1; d <= n; d++) {
+      var dt = new Date(y, mo, d), k = keyOf(dt), ml = dayTotal(k), pct = ml / goal, future = k > tk;
+      var lv = ml <= 0 ? 0 : pct >= 1 ? 4 : pct >= .66 ? 3 : pct >= .33 ? 2 : 1;
+      if (!future && ml >= goal) hit++;
+      var cell = el('button', 'cal-day' + (lv ? ' lv' + lv : '') + (k === tk ? ' today' : ''), String(d));
+      cell.type = 'button'; cell.disabled = future;
+      cell.setAttribute('aria-label', dt.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) +
+        (ml > 0 ? ', ' + fmtU(ml) + ', ' + Math.round(pct * 100) + ' percent of goal' : ', nothing logged'));
+      (function (key) { cell.addEventListener('click', function () { openDay(key); }); })(k);
+      grid.appendChild(cell);
+    }
+    $('calSum').textContent = hit + (hit === 1 ? ' goal day' : ' goal days') + ' this month';
+  }
+  // The calendar card starts folded so it doesn't fill the main screen; the choice is remembered.
+  function setCalOpen(open) {
+    $('calBody').hidden = !open;
+    $('calToggle').setAttribute('aria-expanded', String(open));
+    $('calToggle').classList.toggle('open', open);
+    try { localStorage.setItem('waterlog.cal', open ? '1' : '0'); } catch (e) {}
+  }
+  $('calToggle').addEventListener('click', function () { setCalOpen($('calBody').hidden); });
+  (function () {
+    var o = false;
+    try { o = localStorage.getItem('waterlog.cal') === '1'; } catch (e) {}
+    if (o) setCalOpen(true);
+  })();
+  $('calPrev').addEventListener('click', function () { calFirst = new Date(calFirst.getFullYear(), calFirst.getMonth() - 1, 1); renderCal(); });
+  $('calNext').addEventListener('click', function () { calFirst = new Date(calFirst.getFullYear(), calFirst.getMonth() + 1, 1); renderCal(); });
+
+  /* ---------- colour themes: the accent colour (light and dark both follow it) ---------- */
+  var ACCENTS = [
+    { id: 'ocean',  name: 'Ocean',  sw: '#2a78d6' },
+    { id: 'mint',   name: 'Mint',   sw: '#13906a' },
+    { id: 'sunset', name: 'Sunset', sw: '#e0583a' },
+    { id: 'berry',  name: 'Berry',  sw: '#c23b7e' }
+  ];
+  function accentOf(id) { return ACCENTS.filter(function (a) { return a.id === id; })[0] || ACCENTS[0]; }
+  function setAccent(id) {
+    document.documentElement.dataset.accent = accentOf(id).id;
+    try { localStorage.setItem('waterlog.accent', accentOf(id).id); } catch (e) {}
+    renderAccents();
+    applyThemeIcon();
+  }
+  function renderAccents() {
+    var box = $('accentPick'), cur = accentOf(document.documentElement.dataset.accent).id;
+    box.textContent = '';
+    ACCENTS.forEach(function (a) {
+      var b = el('button', 'swatch'); b.type = 'button';
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(a.id === cur));
+      b.setAttribute('aria-label', a.name); b.title = a.name;
+      b.style.setProperty('--sw', a.sw);
+      b.addEventListener('click', function () { setAccent(a.id); });
+      box.appendChild(b);
+    });
+    $('accentName').textContent = accentOf(cur).name;
+  }
+
   /* ---------- theme ---------- */
   function applyThemeIcon() {
     $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
     var m = document.querySelector('meta[name=theme-color]');
-    if (m) m.content = document.documentElement.dataset.theme === 'dark' ? '#0c1626' : '#eaf5ff';
+    if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue('--page').trim() ||
+      (document.documentElement.dataset.theme === 'dark' ? '#0c1626' : '#eaf5ff');
   }
   $('themeBtn').addEventListener('click', function () {
     var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -716,6 +839,40 @@
     try { localStorage.setItem('waterlog.theme', t); } catch (e) {}
     applyThemeIcon();
   });
+
+  /* ---------- goal celebration card ---------- */
+  var celId = null, celKey = null, celText = '';
+  function celebrate(id, k, total) {
+    var goal = state.settings.goal, s = streakNow();
+    celId = id; celKey = k;
+    $('celMsg').textContent = 'You reached your goal of ' + fmtU(goal) + ' today.';
+    $('celStreak').textContent = s > 1 ? '🔥 ' + s + '-day streak' : '🔥 First day at goal';
+    celText = 'I reached my water goal today: ' + fmtU(total) + ' of ' + fmtU(goal) + ' 💧' + (s > 1 ? ' 🔥 ' + s + '-day streak!' : '');
+    var c = $('celebrate');
+    c.hidden = false; void c.offsetWidth; c.classList.add('show');
+    $('celDone').focus({ preventScroll: true });
+  }
+  function hideCelebrate() {
+    var c = $('celebrate');
+    if (c.hidden || !c.classList.contains('show')) return;
+    c.classList.remove('show');
+    setTimeout(function () { if (!c.classList.contains('show')) c.hidden = true; }, 260);
+  }
+  function shareGoal() {
+    if (navigator.share) { navigator.share({ title: 'Water Joy', text: celText }).catch(function () {}); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(celText).then(function () { toast('Copied to clipboard'); }, function () { toast('Could not copy'); });
+      return;
+    }
+    toast('Sharing is not supported here');
+  }
+  $('celDone').addEventListener('click', hideCelebrate);
+  $('celShare').addEventListener('click', shareGoal);
+  $('celUndo').addEventListener('click', function () {
+    if (celId) removeEntry(celId, celKey);
+    celId = null; hideCelebrate(); toast('Drink removed');
+  });
+  $('celebrate').addEventListener('click', function (e) { if (e.target === this) hideCelebrate(); });
 
   /* ---------- settings sheet ---------- */
   function openSheet() {
@@ -727,10 +884,11 @@
     $('setSound').checked = s.sound; $('setRemind').checked = s.remind; $('setInterval').value = String(s.interval);
     $('intervalField').hidden = !s.remind;
     renderPresetEdit();
+    renderAccents();
     updateRemindNote();
     showSheet('sheet');
   }
-  var openId = null, hideTimer = null, savedY = 0;
+  var openId = null, hideTimer = null, savedY = 0, retKey = null;
   function lockPage() {
     if (document.body.classList.contains('sheet-open')) return;
     savedY = window.pageYOffset || document.documentElement.scrollTop || 0;
@@ -745,7 +903,11 @@
   }
   function showSheet(id) {
     clearTimeout(hideTimer);
-    if (openId && openId !== id) { var o = $(openId); o.classList.remove('show'); o.hidden = true; }
+    if (openId && openId !== id) {
+      var o = $(openId); o.classList.remove('show'); o.hidden = true;
+      // a sheet opened from a day (to edit or add a drink) returns to that day when it closes
+      if (openId === 'daySheet') retKey = dayKey;
+    }
     var sh = $(id), bd = $('backdrop');
     sh.style.transform = ''; sh.style.transition = ''; bd.style.opacity = ''; bd.style.transition = '';   // clear any drag leftovers
     lockPage();
@@ -765,13 +927,14 @@
       sh.hidden = true; bd.hidden = true;
       sh.style.transform = ''; sh.style.transition = ''; bd.style.opacity = ''; bd.style.transition = '';
       unlockPage();
+      if (retKey) { var r = retKey; retKey = null; openDay(r); }
     }, 300);
   }
   var closeSheet = closeSheets;
   $('menuBtn').addEventListener('click', openSheet);
   document.querySelectorAll('.sheet-x').forEach(function (b) { b.addEventListener('click', function () { closeSheets(); }); });
   $('backdrop').addEventListener('click', function () { closeSheets(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSheets(); hideCelebrate(); } });
 
   /* swipe a sheet down to close it */
   // Only starts when the sheet is scrolled to the top, so scrolling a long sheet still works.
@@ -922,7 +1085,8 @@
   var shownDay = todayKey();
   function render() {
     shownDay = todayKey();
-    renderHero(); renderPresets(); renderLog(); renderStats(); renderChart(); renderBadges();
+    renderHero(); renderPresets(); renderLog(); renderStats(); renderChart(); renderCal(); renderBadges();
+    if (openId === 'daySheet') fillDay();
   }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) { render(); checkReminder(); }
