@@ -83,7 +83,8 @@
   }
   function todayKey() { return keyOf(logicalNow()); }
   function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; }
-  function timeStr(ts) { return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  // Always 12-hour, like "6:30 pm", whatever the phone's clock setting is.
+  function timeStr(ts) { var d = new Date(ts), h = d.getHours(); return (h % 12 || 12) + ':' + pad(d.getMinutes()) + (h < 12 ? ' am' : ' pm'); }
   function minutes(hhmm) { var p = hhmm.split(':'); return +p[0] * 60 + +p[1]; }
 
   function unit() { return state.settings.unit; }
@@ -351,8 +352,7 @@
       c.addEventListener('click', function () { $('addAmt').value = v; });
       chips.appendChild(c);
     });
-    showSheet('addSheet');
-    $('addAmt').focus({ preventScroll: true }); $('addAmt').select();
+    showSheet('addSheet');   // no auto-focus: the phone keyboard would pop up and push the sheet around
   }
   function bump(dir) {
     var v = parseFloat($('addAmt').value); if (!isFinite(v)) v = 0;
@@ -563,7 +563,8 @@
     lockPage();
     sh.scrollTop = 0;
     sh.hidden = false; bd.hidden = false; openId = id;
-    requestAnimationFrame(function () { requestAnimationFrame(function () { sh.classList.add('show'); bd.classList.add('show'); }); });
+    void sh.offsetWidth;   // force a layout so the slide-in starts from the hidden position, without waiting for a frame
+    sh.classList.add('show'); bd.classList.add('show');
   }
   function closeSheets(keepFocus) {
     if (!openId) return;

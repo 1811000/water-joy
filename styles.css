@@ -47,7 +47,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--page); color: var(--ink); }
-html { overscroll-behavior: none; touch-action: pan-x pan-y; }   /* scrolling only: no pinch zoom, no double-tap zoom */
+html { overscroll-behavior: none; touch-action: pan-y; overflow-x: hidden; }   /* scrolling only: no pinch zoom, no double-tap zoom */
 /* hide scroll bars everywhere (scrolling still works) */
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; background: transparent; }
@@ -55,7 +55,7 @@ body {
   overscroll-behavior-y: none;
   -webkit-touch-callout: none;       /* no long-press callout (copy / look up / share) */
   -webkit-user-select: none; user-select: none;   /* no "hold to select" on text and buttons */
-  touch-action: pan-x pan-y;
+  touch-action: pan-y; overflow-x: hidden;
   min-height: 100vh; min-height: 100dvh;
   background: linear-gradient(180deg, var(--page) 0%, var(--page) 55%, var(--page-2) 100%) fixed;
   font-family: "Nunito", ui-rounded, "SF Pro Rounded", "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -302,6 +302,7 @@ body.sheet-open .toast { bottom: 24px; }
   max-height: 88vh; max-height: 90dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
   transform: translateY(105%); transition: transform .32s cubic-bezier(.25, 1.1, .4, 1);
   overscroll-behavior: contain;
+  overflow-x: hidden; touch-action: pan-y;   /* up/down only: a sideways swipe can't push the sheet or the page */
 }
 .sheet.show { transform: translateY(0); }
 .backdrop { opacity: 0; transition: opacity .25s; }
