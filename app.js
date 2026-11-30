@@ -346,7 +346,7 @@
       chips.appendChild(c);
     });
     showSheet('addSheet');
-    $('addAmt').focus(); $('addAmt').select();
+    $('addAmt').focus({ preventScroll: true }); $('addAmt').select();
   }
   function bump(dir) {
     var v = parseFloat($('addAmt').value); if (!isFinite(v)) v = 0;
@@ -536,15 +536,41 @@
     updateRemindNote();
     showSheet('sheet');
   }
-  function showSheet(id) {
-    closeSheets(true);
-    $('backdrop').hidden = false; $(id).hidden = false;
+  var openId = null, hideTimer = null, savedY = 0;
+  function lockPage() {
+    if (document.body.classList.contains('sheet-open')) return;
+    savedY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    document.body.style.top = (-savedY) + 'px';          // pin the page where it is, so it can't move under the sheet
     document.body.classList.add('sheet-open');
   }
-  function closeSheets(keepFocus) {
-    $('backdrop').hidden = true; $('sheet').hidden = true; $('addSheet').hidden = true;
+  function unlockPage() {
+    if (!document.body.classList.contains('sheet-open')) return;
     document.body.classList.remove('sheet-open');
+    document.body.style.top = '';
+    window.scrollTo(0, savedY);
+  }
+  function showSheet(id) {
+    clearTimeout(hideTimer);
+    if (openId && openId !== id) { var o = $(openId); o.classList.remove('show'); o.hidden = true; }
+    var sh = $(id), bd = $('backdrop');
+    sh.style.transform = ''; sh.style.transition = ''; bd.style.opacity = ''; bd.style.transition = '';   // clear any drag leftovers
+    lockPage();
+    sh.scrollTop = 0;
+    sh.hidden = false; bd.hidden = false; openId = id;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sh.classList.add('show'); bd.classList.add('show'); }); });
+  }
+  function closeSheets(keepFocus) {
+    if (!openId) return;
+    var id = openId, sh = $(id), bd = $('backdrop');
+    openId = null;
+    sh.classList.remove('show'); bd.classList.remove('show');
     if (keepFocus !== true && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      sh.hidden = true; bd.hidden = true;
+      sh.style.transform = ''; sh.style.transition = ''; bd.style.opacity = ''; bd.style.transition = '';
+      unlockPage();
+    }, 300);
   }
   var closeSheet = closeSheets;
   $('menuBtn').addEventListener('click', openSheet);
@@ -553,34 +579,47 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(); });
 
   /* swipe a sheet down to close it */
-  document.querySelectorAll('.sheet').forEach(function (sh) {
-    var y0 = null, dy = 0, t0 = 0;
-    function reset() { sh.style.transition = ''; sh.style.transform = ''; }
-    sh.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || sh.scrollTop > 0) { y0 = null; return; }
-      y0 = e.touches[0].clientY; dy = 0; t0 = Date.now();
-      sh.style.animation = 'none'; sh.style.transition = 'none';
-    }, { passive: true });
-    sh.addEventListener('touchmove', function (e) {
-      if (y0 === null) return;
-      dy = e.touches[0].clientY - y0;
-      if (dy > 0 && sh.scrollTop <= 0) {
+  // Only starts when the sheet is scrolled to the top, so scrolling a long sheet still works.
+  // A plain tap never touches the sheet's styles (that was what made the time picker lag).
+  (function () {
+    var bd = $('backdrop');
+    document.querySelectorAll('.sheet').forEach(function (sh) {
+      var y0 = 0, dy = 0, t0 = 0, armed = false, drag = false;
+      sh.addEventListener('touchstart', function (e) {
+        armed = e.touches.length === 1 && sh.scrollTop <= 0;
+        drag = false; dy = 0; t0 = Date.now(); y0 = e.touches[0].clientY;
+      }, { passive: true });
+      sh.addEventListener('touchmove', function (e) {
+        if (!armed) return;
+        var d = e.touches[0].clientY - y0;
+        if (!drag) {
+          if (Math.abs(d) < 8) return;
+          if (d < 0 || sh.scrollTop > 0) { armed = false; return; }   // it's a scroll, leave it alone
+          drag = true; sh.style.transition = 'none'; bd.style.transition = 'none';
+        }
         if (e.cancelable) e.preventDefault();
+        dy = Math.max(0, d);
         sh.style.transform = 'translateY(' + dy + 'px)';
-      } else { dy = 0; sh.style.transform = ''; }
-    }, { passive: false });
-    function end() {
-      if (y0 === null) return;
-      var fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.5;
-      y0 = null;
-      sh.style.animation = '';
-      if (dy > 90 || fast) { closeSheets(); reset(); }
-      else { sh.style.transition = 'transform .2s ease'; sh.style.transform = ''; setTimeout(reset, 220); }
-      dy = 0;
-    }
-    sh.addEventListener('touchend', end);
-    sh.addEventListener('touchcancel', end);
-  });
+        bd.style.opacity = String(Math.max(0, 1 - dy / 320));
+      }, { passive: false });
+      function end() {
+        var was = drag, fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.5;
+        armed = false; drag = false;
+        if (!was) return;
+        sh.style.transition = ''; bd.style.transition = '';
+        if (dy > 90 || fast) { sh.style.transform = 'translateY(105%)'; bd.style.opacity = ''; closeSheets(); }
+        else { sh.style.transform = ''; bd.style.opacity = ''; }   // springs back
+        dy = 0;
+      }
+      sh.addEventListener('touchend', end);
+      sh.addEventListener('touchcancel', end);
+    });
+  })();
+
+  // No pinch zoom or long-press menu (iPhone sends these for a pinch / a hold).
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
+  document.addEventListener('contextmenu', function (e) { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); });
+  document.addEventListener('selectstart', function (e) { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); });
 
   function updateRemindNote() {
     var n = $('remindNote');

@@ -47,7 +47,16 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--page); color: var(--ink); }
+html { overscroll-behavior: none; touch-action: pan-x pan-y; }   /* scrolling only: no pinch zoom, no double-tap zoom */
+/* hide scroll bars everywhere (scrolling still works) */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; background: transparent; }
 body {
+  overscroll-behavior-y: none;
+  -webkit-touch-callout: none;       /* no long-press callout (copy / look up / share) */
+  -webkit-user-select: none; user-select: none;   /* no "hold to select" on text and buttons */
+  touch-action: pan-x pan-y;
+  min-height: 100vh; min-height: 100dvh;
   background: linear-gradient(180deg, var(--page) 0%, var(--page) 55%, var(--page-2) 100%) fixed;
   font-family: "Nunito", ui-rounded, "SF Pro Rounded", "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 16px; line-height: 1.4;
@@ -55,7 +64,12 @@ body {
   padding-bottom: calc(40px + env(safe-area-inset-bottom));
 }
 button, input, select { font: inherit; color: inherit; }
+input { -webkit-user-select: text; user-select: text; }   /* typing and picking inside fields still works */
 button { cursor: pointer; }
+img, svg { -webkit-user-drag: none; -webkit-touch-callout: none; }
+
+/* while a sheet is open the page behind it is frozen (app.js pins it in place) */
+body.sheet-open { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
 h2 { margin: 0; font-size: 18px; font-weight: 800; }
 [hidden] { display: none !important; }
 
@@ -281,15 +295,17 @@ body.sheet-open .toast { bottom: 24px; }
 }
 
 /* sheet */
-.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 70; }
+.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 70; touch-action: none; }
 .sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; max-width: 520px; margin: 0 auto;
   background: var(--surface); border-radius: 24px 24px 0 0; padding: 8px 18px calc(20px + env(safe-area-inset-bottom));
-  max-height: 88vh; overflow: auto; box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
-  animation: up .25s ease; overscroll-behavior: contain;
+  max-height: 88vh; max-height: 90dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
+  transform: translateY(105%); transition: transform .32s cubic-bezier(.25, 1.1, .4, 1);
+  overscroll-behavior: contain;
 }
-@keyframes up { from { transform: translateY(40px); opacity: 0; } }
-.sheet-grab { width: 40px; height: 4px; background: var(--axis); border-radius: 4px; margin: 4px auto 12px; }
+.sheet.show { transform: translateY(0); }
+.backdrop { opacity: 0; transition: opacity .25s; }
+.backdrop.show { opacity: 1; }
 .field { display: grid; gap: 6px; margin-bottom: 12px; }
 .field label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .field input:not([type="checkbox"]), .field select {
