@@ -61,7 +61,8 @@
       var list = [];
       days[k].forEach(function (e) {
         if (e && isFinite(e.ml) && e.ml > 0 && e.ml <= 10000 && isFinite(e.t)) {
-          list.push({ id: String(e.id || (e.t + '-' + list.length)).slice(0, 40), t: +e.t, ml: +e.ml });
+          list.push({ id: String(e.id || (e.t + '-' + list.length)).slice(0, 40), t: +e.t, ml: +e.ml,
+            k: e.k === 0 || e.k === 1 || e.k === 2 ? e.k : undefined });   // which button: 0 small, 1 large, 2 other
         }
       });
       if (list.length) out.days[k] = list;
@@ -209,11 +210,11 @@
 
   /* ---------- actions ---------- */
   var CHEERS = ['Glug glug!', 'Splash!', 'Refreshing!', 'Cheers!', 'Nice one!', 'Fresh!'];
-  function addWater(ml) {
+  function addWater(ml, kind) {
     if (!isFinite(ml) || ml <= 0 || ml > 5000) { toast('Enter an amount between 0 and 5,000 ml'); return; }
     var k = todayKey(), before = dayTotal(k);
     var now = Date.now(), id = now + '-' + Math.random().toString(36).slice(2, 6);
-    (state.days[k] = state.days[k] || []).push({ id: id, t: now, ml: Math.round(ml * 10) / 10 });
+    (state.days[k] = state.days[k] || []).push({ id: id, t: now, ml: Math.round(ml * 10) / 10, k: kind });
     save();
     var after = dayTotal(k), goal = state.settings.goal;
     var undo = function () { removeEntry(id); };
@@ -221,9 +222,11 @@
     if (reached) toast('Goal reached! You did it! 🎉', 'Undo', undo);
     else toast(CHEERS[Math.floor(Math.random() * CHEERS.length)] + ' +' + fmtU(ml), 'Undo', undo);
     lastReminder = Date.now();
+    freshId = id;
     render();
     var hero = document.querySelector('.hero');
     hero.classList.remove('pulse'); void hero.offsetWidth; hero.classList.add('pulse');
+    splash();
     if (reached) { sfxCheer(); confetti(); } else sfxSplash();
     syncBadges(true); renderBadges();
   }
@@ -237,8 +240,7 @@
     var list = dayList(todayKey());
     if (!list.length) return;
     var last = list.reduce(function (a, b) { return b.t > a.t ? b : a; });
-    removeEntry(last.id);
-    toast('Removed ' + fmtU(last.ml));
+    deleteWithUndo(last.id);
   }
 
   /* ---------- render: today ---------- */
@@ -250,10 +252,52 @@
     return Math.max(0, Math.min(1, (m - w) / (s - w)));
   }
 
+  /* ---------- small motion helpers ---------- */
+  var booted = false; setTimeout(function () { booted = true; }, 900);
+  // Replace text; if it changed after the first load, give it a little pop.
+  function setTxt(node, txt) {
+    if (node.textContent === txt) return;
+    node.textContent = txt;
+    if (booted && !reduceMotion) { node.classList.remove('bump'); void node.offsetWidth; node.classList.add('bump'); }
+  }
+  // Count the big number up (or down) to its new value.
+  var countRaf = 0, countTimer = 0, shownMl = 0;
+  function countHero(total) {
+    var node = $('heroAmt'), from = shownMl, to = total;
+    shownMl = to;
+    if (countRaf) { cancelAnimationFrame(countRaf); countRaf = 0; }
+    if (countTimer) { clearTimeout(countTimer); countTimer = 0; }
+    if (reduceMotion || from === to) { node.textContent = fmt(to); return; }
+    var t0 = performance.now(), dur = 750;
+    // Safety net: some browsers pause rAF in background panes, so always land on the final value.
+    countTimer = setTimeout(function () { countRaf = 0; countTimer = 0; node.textContent = fmt(to); }, dur + 120);
+    (function step(now) {
+      var p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      node.textContent = fmt(p >= 1 ? to : from + (to - from) * e);
+      if (p < 1) countRaf = requestAnimationFrame(step);
+      else { countRaf = 0; clearTimeout(countTimer); countTimer = 0; }
+    })(t0);
+  }
+  // A few droplets fly out of the glass.
+  function splash() {
+    if (reduceMotion) return;
+    var wrap = $('glassBtn');
+    for (var i = 0; i < 7; i++) {
+      var d = document.createElement('span'); d.className = 'drop'; d.setAttribute('aria-hidden', 'true');
+      var dir = (i - 3) / 3;
+      d.style.setProperty('--dx', Math.round(dir * 46 + (Math.random() * 12 - 6)) + 'px');
+      d.style.setProperty('--dy', -Math.round(48 + Math.random() * 34) + 'px');
+      d.style.animationDelay = (Math.random() * 90) + 'ms';
+      d.style.left = (48 + Math.random() * 24) + '%';
+      wrap.appendChild(d);
+      (function (n) { setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 900); })(d);
+    }
+  }
+
   function renderHero() {
     var k = todayKey(), total = dayTotal(k), goal = state.settings.goal;
     var pct = Math.min(1, total / goal);
-    $('heroAmt').textContent = fmt(total);
+    countHero(total);
     $('heroUnit').textContent = unit();
     $('heroGoal').textContent = Math.round(total / goal * 100) + '% of ' + fmtU(goal);
     $('waterLevel').style.transform = 'translateY(' + (196 - pct * 193).toFixed(1) + 'px)';
@@ -273,8 +317,11 @@
         else txt = 'Right on pace';
       }
     }
+    var paceChanged = pace.textContent !== txt;
     pace.className = cls; pace.textContent = txt;
+    if (paceChanged && booted && !reduceMotion) { void pace.offsetWidth; pace.classList.add('bump'); }
     renderMascot(pct, total);
+    renderLastDrink();
   }
 
   /* ---------- mascot: the glass has a face that changes with your progress ---------- */
@@ -332,7 +379,7 @@
       b.setAttribute('aria-label', 'Add ' + PRESET_NAMES[i].toLowerCase() + ', ' + num(v) + ' ' + unit());
       b.title = PRESET_NAMES[i] + ': ' + num(v) + ' ' + unit();
       b.addEventListener('click', function () {
-        addWater(toMl(v));
+        addWater(toMl(v), i);
         var btn = $('presets').children[pos];   // render() rebuilt the buttons, so animate the new one
         if (btn) btn.classList.add('boing');
       });
@@ -369,7 +416,7 @@
     if (ml > 5000) { toast('That is more than 5,000 ml'); return; }
     lastOther = v;
     closeSheets();
-    addWater(ml);
+    addWater(ml, 2);
   });
 
   /* ---------- editable quick buttons (in settings) ---------- */
@@ -389,21 +436,162 @@
     });
   }
 
+  var freshId = null;
+  var LOG_LIMIT = 5, GAP_MIN = 120, logShowAll = false;   // show 5 drinks until "Show all"; mark pauses of 2 h+
+  var DROP_SVG = '<svg class="dropi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.5c3.3 4.3 6.2 7.9 6.2 11.6a6.2 6.2 0 0 1-12.4 0c0-3.7 2.9-7.3 6.2-11.6z"/></svg>';
+
   function renderLog() {
-    var list = dayList(todayKey()).slice().sort(function (a, b) { return b.t - a.t; });
+    var k = todayKey();
+    var all = dayList(k).slice().sort(function (a, b) { return a.t - b.t; });   // oldest first, for the running total
+    var runs = {}, run = 0;
+    all.forEach(function (e) { run += e.ml; runs[e.id] = run; });
+    var newest = all.slice().reverse();
+    var shown = logShowAll ? newest : newest.slice(0, LOG_LIMIT);
     var ul = $('log'); ul.textContent = '';
-    list.forEach(function (e) {
-      var li = el('li');
-      li.appendChild(el('span', 't', timeStr(e.t)));
-      li.appendChild(el('span', 'a', fmtU(e.ml)));
-      var x = el('button', 'x', '✕'); x.type = 'button';
-      x.setAttribute('aria-label', 'Delete ' + fmtU(e.ml) + ' at ' + timeStr(e.t));
-      x.addEventListener('click', function () { removeEntry(e.id); });
-      li.appendChild(x); ul.appendChild(li);
+    shown.forEach(function (e, i) {
+      ul.appendChild(logRow(e, runs[e.id]));
+      var older = shown[i + 1];
+      if (older && e.t - older.t >= GAP_MIN * 60000) ul.appendChild(gapRow(e.t - older.t));
     });
-    $('logEmpty').hidden = list.length > 0;
-    $('undoBtn').disabled = !list.length;
+    $('logEmpty').hidden = all.length > 0;
+    $('logTip').hidden = !all.length;
+    $('undoBtn').disabled = !all.length;
+    var more = $('logMore');
+    more.hidden = all.length <= LOG_LIMIT;
+    more.textContent = logShowAll ? 'Show less' : 'Show all (' + all.length + ')';
+    renderLastDrink();
   }
+
+  // One drink: icon, amount and time, the running total with a bar, and a chevron. Tap to edit, swipe left to delete.
+  function logRow(e, runTotal) {
+    var goal = state.settings.goal;
+    var li = el('li');
+    if (e.id === freshId && !reduceMotion) { li.className = 'fresh'; freshId = null; }
+    var del = el('span', 'del-bg', 'Delete'); del.setAttribute('aria-hidden', 'true');
+    var btn = el('button', 'row-main'); btn.type = 'button';
+    btn.setAttribute('aria-label', fmtU(e.ml) + ' at ' + timeStr(e.t) + '. Tap to edit.');
+    var ico = el('span', 'ico'); ico.setAttribute('aria-hidden', 'true');
+    ico.innerHTML = (e.k === 0 || e.k === 1) ? BOTTLE_SVG[e.k] : DROP_SVG;   // static markup, no user data
+    var main = el('span', 'main');
+    main.appendChild(el('span', 'a', fmtU(e.ml)));
+    main.appendChild(el('span', 't', timeStr(e.t)));
+    var r = el('span', 'run');
+    r.appendChild(el('span', 'rt', fmt(runTotal) + ' / ' + fmtU(goal)));
+    var bar = el('span', 'rb'), fill = el('i');
+    fill.style.width = (Math.min(1, runTotal / goal) * 100).toFixed(1) + '%';
+    bar.appendChild(fill); r.appendChild(bar);
+    var chev = el('span', 'chev', '›'); chev.setAttribute('aria-hidden', 'true');
+    btn.appendChild(ico); btn.appendChild(main); btn.appendChild(r); btn.appendChild(chev);
+    btn.addEventListener('click', function () { openEdit(e.id); });
+    li.appendChild(del); li.appendChild(btn);
+    bindSwipe(li, btn, del, e.id);
+    return li;
+  }
+  // A divider for a long pause between two drinks.
+  function gapRow(ms) {
+    var m = Math.round(ms / 60000), h = Math.floor(m / 60), mm = m % 60, parts = [];
+    if (h) parts.push(h + ' h');
+    if (mm) parts.push(mm + ' min');
+    return el('li', 'gap', '⏳ ' + parts.join(' ') + ' without water');
+  }
+  // Swipe a row left to delete it. A short tap (no sideways move) still opens the editor.
+  function bindSwipe(li, btn, del, id) {
+    var x0 = 0, y0 = 0, dx = 0, drag = false;
+    li.addEventListener('touchstart', function (ev) {
+      if (ev.touches.length !== 1) return;
+      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; dx = 0; drag = false;
+    }, { passive: true });
+    li.addEventListener('touchmove', function (ev) {
+      if (ev.touches.length !== 1) return;
+      var ddx = ev.touches[0].clientX - x0, ddy = ev.touches[0].clientY - y0;
+      if (!drag) {
+        if (ddx > -10 || Math.abs(ddy) > Math.abs(ddx)) return;   // not a left swipe yet, or a vertical scroll
+        drag = true; li.classList.add('dragging'); btn.style.transition = 'none';
+      }
+      if (ev.cancelable) ev.preventDefault();
+      dx = Math.max(-140, Math.min(0, ddx));
+      btn.style.transform = 'translateX(' + dx + 'px)';
+      del.style.opacity = String(Math.min(1, -dx / 90));
+    }, { passive: false });
+    function end() {
+      if (!drag) return;
+      drag = false; li.classList.remove('dragging'); btn.style.transition = '';
+      if (dx <= -100) { btn.style.transform = 'translateX(-100%)'; setTimeout(function () { deleteWithUndo(id); }, 160); }
+      else { btn.style.transform = ''; del.style.opacity = ''; }
+      dx = 0;
+    }
+    li.addEventListener('touchend', end);
+    li.addEventListener('touchcancel', end);
+  }
+
+  // "Last drink 45 min ago", refreshed with the hero (every minute).
+  function renderLastDrink() {
+    var list = dayList(todayKey()), box = $('lastDrink');
+    if (!list.length) { box.hidden = true; return; }
+    var last = Math.max.apply(null, list.map(function (e) { return e.t; }));
+    var mins = Math.floor((Date.now() - last) / 60000), txt;
+    if (mins < 1) txt = 'Last drink just now';
+    else if (mins < 60) txt = 'Last drink ' + mins + ' min ago';
+    else txt = 'Last drink ' + Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + (mins % 60) + ' min' : '') + ' ago';
+    box.textContent = txt; box.hidden = false;
+  }
+
+  // Delete with an Undo button in the toast.
+  function deleteWithUndo(id) {
+    var k = todayKey(), e = dayList(k).filter(function (x) { return x.id === id; })[0];
+    if (!e) return;
+    var copy = { id: e.id, t: e.t, ml: e.ml, k: e.k, day: k };
+    removeEntry(id);
+    toast('Removed ' + fmtU(copy.ml), 'Undo', function () { restoreEntry(copy); });
+  }
+  function restoreEntry(en) {
+    var k = en.day;
+    state.days[k] = (state.days[k] || []).concat([{ id: en.id, t: en.t, ml: en.ml, k: en.k }]);
+    save(); syncBadges(false); render();
+  }
+
+  /* ---------- edit a drink: amount and time ---------- */
+  var editId = null;
+  function openEdit(id) {
+    var e = dayList(todayKey()).filter(function (x) { return x.id === id; })[0];
+    if (!e) return;
+    editId = id;
+    $('editAmt').value = Math.round(toDisp(e.ml) * 10) / 10;
+    $('editUnit').textContent = unit();
+    var d = new Date(e.t);
+    $('editTime').value = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    showSheet('editSheet');
+  }
+  function editBump(dir) {
+    var v = parseFloat($('editAmt').value); if (!isFinite(v)) v = 0;
+    $('editAmt').value = Math.max(stepSize(), Math.round((v + dir * stepSize()) * 10) / 10);
+  }
+  function saveEdit() {
+    var k = todayKey(), e = dayList(k).filter(function (x) { return x.id === editId; })[0];
+    if (!e) { closeSheets(); return; }
+    var v = parseFloat($('editAmt').value);
+    if (!isFinite(v) || v <= 0) { toast('Enter an amount first'); return; }
+    var ml = toMl(v);
+    if (ml > 5000) { toast('That is more than 5,000 ml'); return; }
+    var tm = $('editTime').value;
+    if (!okTime(tm)) { toast('Pick a time'); return; }
+    // keep the drink on the same day; after-midnight drinks stay on the next calendar day
+    var day = parseKey(k), off = Math.round((parseKey(keyOf(new Date(e.t))) - day) / 86400000);
+    var nt = addDays(day, off); nt.setHours(+tm.slice(0, 2), +tm.slice(3), 0, 0);
+    if (nt.getTime() > Date.now() + 60000) { toast('That time has not happened yet'); return; }
+    e.t = nt.getTime(); e.ml = Math.round(ml * 10) / 10;
+    save(); closeSheets(); editId = null;
+    toast('Saved');
+    syncBadges(false); render();
+  }
+  $('editForm').addEventListener('submit', function (ev) { ev.preventDefault(); saveEdit(); });
+  $('editUp').addEventListener('click', function () { editBump(1); });
+  $('editDown').addEventListener('click', function () { editBump(-1); });
+  $('editDelete').addEventListener('click', function () {
+    var id = editId; editId = null; closeSheets();
+    if (id) deleteWithUndo(id);
+  });
+  $('logMore').addEventListener('click', function () { logShowAll = !logShowAll; renderLog(); });
 
   /* ---------- render: stats ---------- */
   // Streak: days in a row at goal. Today only counts once reached, but never breaks the streak until the day ends.
@@ -417,17 +605,17 @@
   function renderStats() {
     var today = logicalNow();
     var streak = streakNow();
-    $('stStreak').textContent = streak;
+    setTxt($('stStreak'), String(streak));
     $('stStreakS').textContent = streak === 1 ? 'day at goal' : 'days at goal';
 
     var sum = 0;
     for (var i = 0; i < 7; i++) sum += dayTotal(keyOf(addDays(today, -i)));
-    $('stAvg').textContent = fmt(sum / 7);
+    setTxt($('stAvg'), fmt(sum / 7));
     $('stAvgS').textContent = unit() + ' per day';
 
     var best = 0, bestK = null;
     Object.keys(state.days).forEach(function (k) { var t = dayTotal(k); if (t > best) { best = t; bestK = k; } });
-    $('stBest').textContent = fmt(best);
+    setTxt($('stBest'), fmt(best));
     $('stBestS').textContent = bestK ? parseKey(bestK).toLocaleDateString([], { day: 'numeric', month: 'short' }) : 'no data yet';
   }
 

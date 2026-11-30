@@ -70,7 +70,10 @@
         <h2>Today’s log</h2>
         <button type="button" id="undoBtn" class="btn ghost small">Undo last</button>
       </div>
+      <p class="last-drink" id="lastDrink" hidden></p>
       <ul id="log" class="log"></ul>
+      <button type="button" id="logMore" class="link-btn" hidden></button>
+      <p class="log-tip" id="logTip">Tap a drink to edit it. Swipe it left to delete.</p>
       <div id="logEmpty" class="empty" hidden>Nothing logged yet. Tap a bottle below to start your day!</div>
     </section>
 
@@ -128,6 +131,22 @@
     </div>
     <div class="chips" id="chips"></div>
     <button type="submit" class="btn primary big">Add water</button>
+  </form>
+</div>
+
+<div id="editSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle" hidden>
+  <div class="card-head"><h2 id="editTitle">Edit drink</h2><button type="button" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
+  <form id="editForm" autocomplete="off">
+    <div class="stepper">
+      <button type="button" id="editDown" class="step-btn" aria-label="Less">−</button>
+      <label class="step-val"><input id="editAmt" type="number" inputmode="decimal" min="1" step="any" aria-label="Amount"><span id="editUnit">ml</span></label>
+      <button type="button" id="editUp" class="step-btn" aria-label="More">+</button>
+    </div>
+    <div class="field"><label for="editTime">Time</label><input id="editTime" type="time"></div>
+    <div class="btn-row">
+      <button type="button" id="editDelete" class="btn danger">Delete</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
   </form>
 </div>
 
