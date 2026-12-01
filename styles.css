@@ -173,7 +173,9 @@ main { display: grid; gap: 14px; }
 .hero.pulse .glass { animation: pulse .5s ease; }
 @keyframes pulse { 40% { transform: scale(1.04); } }
 .eyebrow { font-size: 13px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; }
-.hero-num { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+.hero-text { min-width: 0; }
+.hero-num { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 2px; }
+.hero-num.long #heroAmt { font-size: 40px; }
 #heroAmt { font-size: 56px; line-height: 1; font-weight: 700; letter-spacing: -.03em; }
 .hero-unit { font-size: 18px; color: var(--ink-2); font-weight: 600; }
 .hero-goal { margin-top: 6px; color: var(--ink-2); font-size: 15px; }

@@ -12,6 +12,9 @@
     '<svg viewBox="0 0 40 72" width="34" height="60" aria-hidden="true" focusable="false"><rect x="14.5" y="1.5" width="11" height="7" rx="2" fill="currentColor"/><path fill="currentColor" d="M15 10.5h10v5c0 3 3.4 5.4 5.4 9 1.2 2.2 1.6 4 1.6 7v31.5c0 3.4-2.2 5.5-5.5 5.5h-17c-3.3 0-5.5-2.1-5.5-5.5V31.5c0-3 .4-4.8 1.6-7 2-3.6 5.4-6 5.4-9z"/><rect x="8" y="38" width="24" height="14" style="fill:var(--series)" opacity=".5"/><path d="M10 31h20M10 57h20" stroke="var(--series)" stroke-width="1.6" opacity=".35"/></svg>'
   ];
   var DEFAULTS = { unit: 'ml', goal: 2000, wake: '07:00', sleep: '23:00', remind: false, interval: 90, sound: true, presets: PRESETS.ml.slice() };
+  var MIN_BOTTLE = 10;   // smallest bottle size, in ml
+  // A fresh copy of the default settings (its own bottle list, so editing one never changes the defaults).
+  function freshSettings() { return Object.assign({}, DEFAULTS, { presets: PRESETS.ml.slice() }); }
   var BADGES = [
     { id: 'first',  em: '💧', name: 'First sip',     test: function (c) { return c.entries >= 1; } },
     { id: 'early',  em: '🌅', name: 'Early bird',    test: function (c) { return c.early; } },
@@ -29,7 +32,7 @@
   var state = load();
 
   function load() {
-    var s = { settings: Object.assign({}, DEFAULTS), days: {} };
+    var s = { settings: freshSettings(), days: {} };
     try {
       var raw = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (raw) s = sanitize(raw);
@@ -41,29 +44,41 @@
   // A real clock time: HH:MM with hours 00-23 and minutes 00-59.
   function okTime(s) { return typeof s === 'string' && /^\d{2}:\d{2}$/.test(s) && +s.slice(0, 2) < 24 && +s.slice(3) < 60; }
   // Accepts anything (including imported files) and returns a clean state object.
+  // A real number: not a string, true/false, a list or Infinity.
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
   function sanitize(raw) {
-    var out = { settings: Object.assign({}, DEFAULTS), days: {} };
+    var out = { settings: freshSettings(), days: {} };
     var st = raw && raw.settings || {};
     if (st.unit === 'ml' || st.unit === 'oz') out.settings.unit = st.unit;
-    if (isFinite(st.goal) && st.goal >= 100 && st.goal <= 20000) out.settings.goal = +st.goal;
+    if (isNum(st.goal) && st.goal >= 100 && st.goal <= 20000) out.settings.goal = Math.round(st.goal);
     if (okTime(st.wake)) out.settings.wake = st.wake;
     if (okTime(st.sleep)) out.settings.sleep = st.sleep;
     out.settings.remind = st.remind === true;
     out.settings.sound = st.sound !== false;
     if ([15, 30, 45, 60, 90, 120].indexOf(+st.interval) >= 0) out.settings.interval = +st.interval;
     out.settings.presets = PRESETS[out.settings.unit].slice();
-    if (Array.isArray(st.presets) && st.presets.length === 2 && st.presets.every(function (p) { return isFinite(p) && p > 0 && p <= 5000; })) {
-      out.settings.presets = st.presets.map(Number);
+    // Bottle sizes are stored in the display unit; each must be a real bottle (10 ml to 5,000 ml).
+    var perUnit = out.settings.unit === 'oz' ? OZ : 1;
+    if (Array.isArray(st.presets) && st.presets.length === 2 && st.presets.every(function (p) { return isNum(p) && p * perUnit >= MIN_BOTTLE && p * perUnit <= 5000; })) {
+      out.settings.presets = st.presets.slice();
     }
     var days = raw && raw.days || {};
+    var lastKey = keyOf(addDays(new Date(), 2));   // no days far in the future (2 days of slack covers travelling across time zones)
+    var seen = {};                                 // every drink needs its own id
     Object.keys(days).forEach(function (k) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(days[k])) return;
+      var start = parseKey(k);
+      if (keyOf(start) !== k || k > lastKey) return;   // not a real date (like 2026-02-31), or in the future
+      // A drink's time must be near its day (a day either side leaves room for after-midnight drinks and time-zone changes).
+      var from = addDays(start, -1).getTime(), to = addDays(start, 3).getTime();
       var list = [];
       days[k].forEach(function (e) {
-        if (e && isFinite(e.ml) && e.ml > 0 && e.ml <= 10000 && isFinite(e.t)) {
-          list.push({ id: String(e.id || (e.t + '-' + list.length)).slice(0, 40), t: +e.t, ml: +e.ml,
-            k: e.k === 0 || e.k === 1 || e.k === 2 ? e.k : undefined });   // which button: 0 small, 1 large, 2 other
-        }
+        if (!e || !isNum(e.ml) || e.ml < 1 || e.ml > 10000 || !isNum(e.t) || e.t < from || e.t >= to) return;
+        var id = (typeof e.id === 'string' || isNum(e.id)) ? String(e.id).slice(0, 40) : '';
+        while (!id || seen[id]) id = e.t + '-' + Math.random().toString(36).slice(2, 6);
+        seen[id] = true;
+        list.push({ id: id, t: e.t, ml: Math.round(e.ml * 10) / 10,
+          k: e.k === 0 || e.k === 1 || e.k === 2 ? e.k : undefined });   // which button: 0 small, 1 large, 2 other
       });
       if (list.length) out.days[k] = list;
     });
@@ -181,8 +196,23 @@
     return c;
   }
   function earnedIds() { var c = counts(); return BADGES.filter(function (b) { return b.test(c); }).map(function (b) { return b.id; }); }
-  function seenIds() { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || '[]'); } catch (e) { return []; } }
+  function seenIds() {
+    try {
+      var a = JSON.parse(localStorage.getItem(BADGE_KEY) || '[]');
+      return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : [];
+    } catch (e) { return []; }
+  }
   function saveSeen(a) { try { localStorage.setItem(BADGE_KEY, JSON.stringify(a)); } catch (e) {} }
+  // Undoing a drink also takes back the badges that drink had just earned (unless still earned some other way).
+  function dropBadges(list) {
+    if (!list || !list.length) return;
+    var now = earnedIds();
+    saveSeen(seenIds().filter(function (id) { return list.indexOf(id) < 0 || now.indexOf(id) >= 0; }));
+    $('badgePop').classList.remove('show');
+    renderBadges();
+  }
+  var addBadges = {};   // drink id -> badges it earned when it was added
+  function undoAdd(id, k) { removeEntry(id, k); dropBadges(addBadges[id]); delete addBadges[id]; }
   function syncBadges(announce) {
     var seen = seenIds(), now = earnedIds(), fresh = now.filter(function (id) { return seen.indexOf(id) < 0; });
     if (fresh.length) saveSeen(seen.concat(fresh));
@@ -193,6 +223,7 @@
       clearTimeout(popTimer); popTimer = setTimeout(function () { p.classList.remove('show'); }, 3600);
       setTimeout(function () { sfxCheer(); }, 250);
     }
+    return fresh;
   }
   var popTimer;
   function renderBadges() {
@@ -211,15 +242,16 @@
   /* ---------- actions ---------- */
   var CHEERS = ['Glug glug!', 'Splash!', 'Refreshing!', 'Cheers!', 'Nice one!', 'Fresh!'];
   function addWater(ml, kind) {
-    if (!isFinite(ml) || ml <= 0 || ml > 5000) { toast('Enter an amount between 0 and 5,000 ml'); return; }
+    ml = Math.round(ml * 10) / 10;
+    if (!isFinite(ml) || ml < 1 || ml > 5000) { toast('Enter an amount between 1 and 5,000 ml'); return; }
     var k = todayKey(), before = dayTotal(k);
     var now = Date.now(), id = now + '-' + Math.random().toString(36).slice(2, 6);
-    (state.days[k] = state.days[k] || []).push({ id: id, t: now, ml: Math.round(ml * 10) / 10, k: kind });
+    (state.days[k] = state.days[k] || []).push({ id: id, t: now, ml: ml, k: kind });
     save();
     var after = dayTotal(k), goal = state.settings.goal;
     var reached = before < goal && after >= goal;
     // Reaching the goal shows the celebration card instead (it has its own Undo).
-    if (!reached) toast(CHEERS[Math.floor(Math.random() * CHEERS.length)] + ' +' + fmtU(ml), 'Undo', function () { removeEntry(id, k); });
+    if (!reached) toast(CHEERS[Math.floor(Math.random() * CHEERS.length)] + ' +' + fmtU(ml), 'Undo', function () { undoAdd(id, k); });
     lastReminder = Date.now();
     freshId = id;
     render();
@@ -227,7 +259,7 @@
     hero.classList.remove('pulse'); void hero.offsetWidth; hero.classList.add('pulse');
     splash();
     if (reached) { sfxCheer(); confetti(); celebrate(id, k, after); } else sfxSplash();
-    syncBadges(true); renderBadges();
+    addBadges = {}; addBadges[id] = syncBadges(true); renderBadges();
   }
   // Remove a drink from a day (today by default).
   function removeEntry(id, k) {
@@ -298,6 +330,7 @@
     var k = todayKey(), total = dayTotal(k), goal = state.settings.goal;
     var pct = Math.min(1, total / goal);
     countHero(total);
+    document.querySelector('.hero-num').classList.toggle('long', fmt(total).length > 5);   // shrink 6+ characters so they fit
     $('heroUnit').textContent = unit();
     $('heroGoal').textContent = Math.round(total / goal * 100) + '% of ' + fmtU(goal);
     $('waterLevel').style.transform = 'translateY(' + (196 - pct * 193).toFixed(1) + 'px)';
@@ -399,6 +432,19 @@
   var lastOther = null;   // remembered in the display unit
   var addKey = null;      // the day being added to (null = today)
   function stepSize() { return unit() === 'oz' ? 1 : 50; }
+  // Read an amount box as plain digits ("1e3" style numbers don't count). NaN if it isn't a number.
+  function readAmt(input) {
+    var s = String(input.value).trim();
+    return /^\d*[.,]?\d+$|^\d+[.,]$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN;
+  }
+  // Check an amount in the display unit; returns ml rounded to 0.1, or null after telling the user why not.
+  function checkAmt(v) {
+    if (!isFinite(v) || v <= 0) { toast('Enter an amount first'); return null; }
+    var ml = Math.round(toMl(v) * 10) / 10;
+    if (ml < 1) { toast('That is less than 1 ml'); return null; }
+    if (ml > 5000) { toast('That is more than 5,000 ml'); return null; }
+    return ml;
+  }
   function openAdd(k) {
     addKey = k || null;
     var past = !!addKey && addKey !== todayKey();
@@ -424,10 +470,8 @@
   $('stepDown').addEventListener('click', function () { bump(-1); });
   $('addForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var v = parseFloat($('addAmt').value);
-    if (!isFinite(v) || v <= 0) { toast('Enter an amount first'); return; }
-    var ml = toMl(v);
-    if (ml > 5000) { toast('That is more than 5,000 ml'); return; }
+    var v = readAmt($('addAmt')), ml = checkAmt(v);
+    if (ml == null) return;
     var k = addKey, past = !!k && k !== todayKey(), when = null;
     if (past) { when = pastTime(k, $('addTime').value); if (!when) return; }
     lastOther = v;
@@ -445,10 +489,10 @@
   }
   function addPast(ml, k, dt) {
     var id = dt.getTime() + '-' + Math.random().toString(36).slice(2, 6);
-    (state.days[k] = state.days[k] || []).push({ id: id, t: dt.getTime(), ml: Math.round(ml * 10) / 10, k: 2 });
+    (state.days[k] = state.days[k] || []).push({ id: id, t: dt.getTime(), ml: ml, k: 2 });
     save(); freshId = id;
-    toast('Added ' + fmtU(ml), 'Undo', function () { removeEntry(id, k); });
-    syncBadges(false); render();
+    toast('Added ' + fmtU(ml), 'Undo', function () { undoAdd(id, k); });
+    addBadges = {}; addBadges[id] = syncBadges(false); render();
   }
 
   /* ---------- editable quick buttons (in settings) ---------- */
@@ -460,9 +504,9 @@
       var inp = el('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.min = '1'; inp.step = 'any';
       inp.value = Math.round(v * 10) / 10;
       inp.addEventListener('change', function () {
-        var n = parseFloat(inp.value);
-        if (isFinite(n) && n > 0 && toMl(n) <= 5000) { state.settings.presets[i] = n; save(); renderPresets(); }
-        else { toast('Pick an amount up to 5,000 ml'); inp.value = state.settings.presets[i]; }
+        var n = Math.round(readAmt(inp) * 10) / 10;
+        if (isFinite(n) && toMl(n) >= MIN_BOTTLE && toMl(n) <= 5000) { state.settings.presets[i] = n; inp.value = n; save(); render(); }
+        else { toast(unit() === 'oz' ? 'Pick a size between 0.4 and 169 oz' : 'Pick a size between 10 and 5,000 ml'); inp.value = Math.round(state.settings.presets[i] * 10) / 10; }
       });
       wrap.appendChild(inp); box.appendChild(wrap);
     });
@@ -608,10 +652,8 @@
   function saveEdit() {
     var k = editKey || todayKey(), e = dayList(k).filter(function (x) { return x.id === editId; })[0];
     if (!e) { closeSheets(); return; }
-    var v = parseFloat($('editAmt').value);
-    if (!isFinite(v) || v <= 0) { toast('Enter an amount first'); return; }
-    var ml = toMl(v);
-    if (ml > 5000) { toast('That is more than 5,000 ml'); return; }
+    var ml = checkAmt(readAmt($('editAmt')));
+    if (ml == null) return;
     var tm = $('editTime').value;
     if (!okTime(tm)) { toast('Pick a time'); return; }
     // keep the drink on the same day; after-midnight drinks stay on the next calendar day
@@ -877,7 +919,7 @@
   $('celDone').addEventListener('click', hideCelebrate);
   $('celShare').addEventListener('click', shareGoal);
   $('celUndo').addEventListener('click', function () {
-    if (celId) removeEntry(celId, celKey);
+    if (celId) undoAdd(celId, celKey);
     celId = null; hideCelebrate(); toast('Drink removed');
   });
   $('celebrate').addEventListener('click', function (e) { if (e.target === this) hideCelebrate(); });
@@ -997,8 +1039,15 @@
   }
 
   $('setUnit').addEventListener('change', function () {
+    if (this.value === state.settings.unit) return;
+    // Keep your own bottle sizes: convert them to the new unit (the defaults switch to their neat values).
+    var oldMl = state.settings.presets.map(toMl);
+    var wasDefault = oldMl.every(function (v, i) { return Math.abs(v - PRESETS.ml[i]) < 1; }) ||
+      state.settings.presets.every(function (v, i) { return v === PRESETS[state.settings.unit][i]; });
     state.settings.unit = this.value;
-    state.settings.presets = PRESETS[this.value].slice(); lastOther = null; save();
+    state.settings.presets = wasDefault ? PRESETS[this.value].slice()
+      : oldMl.map(function (ml) { return this.value === 'oz' ? Math.round(toDisp(ml) * 10) / 10 : Math.round(ml); }, this);
+    lastOther = null; save();
     renderPresetEdit();
     $('setGoalUnit').textContent = '(' + this.value + ')';
     $('setGoal').value = num(toDisp(state.settings.goal), 1).replace(/,/g, '');
@@ -1053,7 +1102,9 @@
   });
   $('resetBtn').addEventListener('click', function () {
     if (!confirm('Erase all your water data from this device? This cannot be undone.')) return;
-    state = { settings: Object.assign({}, DEFAULTS), days: {} }; save(); render(); closeSheet(); toast('All data erased');
+    state = { settings: freshSettings(), days: {} }; lastOther = null;
+    try { localStorage.removeItem(BADGE_KEY); } catch (e) {}
+    save(); render(); closeSheet(); toast('All data erased');
   });
 
   /* ---------- wiring ---------- */
