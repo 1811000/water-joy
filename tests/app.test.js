@@ -150,3 +150,15 @@ test('nothing sticks out sideways, on small and big phones, with long numbers', 
     await p.click('#drinkSheet [data-close]'); await p.clock.runFor(500); await p.click('[data-tab=progress]'); await check('progress'); await p.click('#rangeSeg [data-v="30"]'); await check('month'); await p.click('[data-tab=settings]'); await check('settings'); await p.close2();
   }
 });
+test('on the Home Screen the page is as tall as the screen, so iPhone leaves no black bar, and it still never scrolls', async () => {
+  const p = await open({ viewport: { width: 393, height: 852 }, before: async (page) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await page.route('**/styles.css', async (r) => { const x = await r.fetch(); r.fulfill({ response: x, body: (await x.text()).replace('env(safe-area-inset-top, 0px)', '59px').replace('env(safe-area-inset-bottom, 0px)', '34px') }); });
+  } });
+  for (const tab of ['today', 'progress', 'settings']) {
+    await p.click(`[data-tab=${tab}]`);
+    const r = await p.evaluate(() => { scrollTo(0, 500); const h = document.documentElement; return [h.getBoundingClientRect().height, h.scrollHeight, h.scrollWidth, scrollY, document.querySelector('.tabs').getBoundingClientRect().bottom]; });
+    assert.deepEqual(r, [852, 852, 393, 0, 852], tab);
+  }
+  await p.close2();
+});

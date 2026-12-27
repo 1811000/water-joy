@@ -20,6 +20,10 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--page); color: var(--ink); }
+/* On the Home Screen, iPhone gives a page that is shorter than the screen a view that stops one status bar too early,
+   and paints the rest black (WebKit bug 301108). A page as tall as the screen gets the whole screen. */
+html.installed { min-height: min(100vh, calc(100% + var(--safe-t))); min-height: min(100lvh, calc(100% + var(--safe-t))); }
+html.installed, html.installed body { overflow: visible; }
 body {
   font: 16px/1.4 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
