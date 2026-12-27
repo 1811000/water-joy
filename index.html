@@ -3,250 +3,189 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#dff1ff">
+<meta name="theme-color" content="#174a9c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Water Joy">
-<meta name="description" content="A calm little water tracker for your day.">
+<meta name="description" content="A joyful little water tracker for your day.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css">
 <title>Water Joy</title>
 <script>
-  // Apply the saved theme before anything paints (no flash of the wrong theme).
+  // Put the saved look on before anything shows, so the wrong colours never flash.
   (function () {
-    var t = null;
-    try { t = localStorage.getItem('waterlog.theme'); } catch (e) {}
+    var t = null, a = null;
+    try { t = localStorage.getItem('waterlog.theme'); a = localStorage.getItem('waterlog.accent'); } catch (e) {}
     if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
-    var a = null;
-    try { a = localStorage.getItem('waterlog.accent'); } catch (e) {}
     if (a === 'mint' || a === 'sunset' || a === 'berry') document.documentElement.dataset.accent = a;
   })();
 </script>
 </head>
 <body>
-<div class="app" id="app">
-  <header class="topbar">
-    <div class="brand"><span class="brand-drop" aria-hidden="true"></span>Water Joy</div>
-    <div class="top-actions">
-      <button type="button" id="themeBtn" class="icon-btn" aria-label="Switch theme"></button>
-      <button type="button" id="menuBtn" class="icon-btn" aria-label="Settings">⚙</button>
-    </div>
-  </header>
+<div class="app">
 
-  <main>
-    <section class="card hero" aria-labelledby="heroTitle">
-      <button type="button" class="glass-wrap" id="glassBtn" aria-label="Tap the glass for a cheer">
-        <svg id="glass" viewBox="0 0 120 200" class="glass" role="img" aria-label="Water glass">
-          <defs>
-            <clipPath id="glassClip"><path d="M14 10 H106 L96 188 Q95.5 194 89 194 H31 Q24.5 194 24 188 Z"/></clipPath>
-            <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" class="wg-top"/><stop offset="1" class="wg-bot"/>
-            </linearGradient>
-          </defs>
-          <g clip-path="url(#glassClip)">
-            <rect class="glass-bg" x="0" y="0" width="120" height="200"/>
-            <g id="waterLevel" class="water-level">
-              <g class="wave-a"><path d="M0 6 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V230 H0Z" fill="url(#waterGrad)" opacity=".55"/></g>
-              <g class="wave-b"><path d="M0 8 q15 -7 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V230 H0Z" fill="url(#waterGrad)"/></g>
-            </g>
-            <g id="bubbles"></g>
-          </g>
-          <path class="glass-line" d="M14 10 H106 L96 188 Q95.5 194 89 194 H31 Q24.5 194 24 188 Z"/>
-          <g id="face" class="face"></g>
-        </svg>
-      </button>
+  <!-- Today -->
+  <main class="page" id="page-today" aria-label="Today">
+    <header class="hero" id="hero">
+      <div class="water" id="water">
+        <div class="wave back" aria-hidden="true"></div>
+        <button type="button" class="pal" id="pal" aria-label="Say hi to your swimmer"></button>
+        <div class="wave" aria-hidden="true"></div>
+        <div class="deep" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="top"><span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.500c3.600 4.500 6.500 8 6.500 11.900a6.500 6.500 0 0 1-13 0C5.500 10.500 8.400 7 12 2.500z"/></svg>Water Joy</span>
+        <button type="button" class="streak" id="streakChip"></button></div>
       <div class="hero-text">
-        <div class="eyebrow" id="heroTitle">Today</div>
-        <div class="hero-num"><span id="heroAmt">0</span><span class="hero-unit" id="heroUnit">ml</span></div>
+        <div class="hero-day" id="heroDay"></div>
+        <div class="hero-num"><span id="heroAmt">0</span> <small id="heroUnit">ml</small></div>
         <div class="hero-goal" id="heroGoal"></div>
         <div class="pill" id="pace"></div>
-        <div class="bottles-left" id="bottlesLeft" hidden></div>
+        <div class="say" id="say" role="status"></div>
       </div>
-      <div class="say" id="say"></div>
-    </section>
-
-    <section class="card" aria-label="Today's log">
-      <div class="card-head">
-        <h2>Today’s log</h2>
-        <button type="button" id="undoBtn" class="btn ghost small">Undo last</button>
-      </div>
-      <p class="last-drink" id="lastDrink" hidden></p>
-      <ul id="log" class="log"></ul>
-      <button type="button" id="logMore" class="link-btn" hidden></button>
-      <p class="log-tip" id="logTip">Tap a drink to edit it. Swipe it left to delete.</p>
-      <div id="logEmpty" class="empty" hidden>Nothing logged yet. Tap a bottle below to start your day!</div>
-    </section>
-
-    <section class="stats" aria-label="Your stats">
-      <div class="stat"><div class="stat-l"><span aria-hidden="true">🔥</span> Streak</div><div class="stat-v" id="stStreak">0</div><div class="stat-s" id="stStreakS">days at goal</div></div>
-      <div class="stat"><div class="stat-l"><span aria-hidden="true">💧</span> 7-day avg</div><div class="stat-v" id="stAvg">0</div><div class="stat-s" id="stAvgS"></div></div>
-      <div class="stat"><div class="stat-l"><span aria-hidden="true">⭐</span> Best day</div><div class="stat-v" id="stBest">0</div><div class="stat-s" id="stBestS"></div></div>
-    </section>
-
-    <section class="card" aria-labelledby="badgeTitle">
-      <div class="card-head"><h2 id="badgeTitle">Badges</h2><span class="muted" id="badgeCount"></span></div>
-      <ul class="badges" id="badges"></ul>
-    </section>
-
-    <section class="card" aria-label="History">
-      <div class="card-head">
-        <h2>History</h2>
-        <div class="seg" role="tablist" aria-label="Range">
-          <button type="button" data-range="7" role="tab">7 days</button>
-          <button type="button" data-range="30" role="tab">30 days</button>
-        </div>
-      </div>
-      <div id="chart" class="chart-wrap"></div>
-      <button type="button" id="tableBtn" class="link-btn" aria-pressed="false">View as table</button>
-    </section>
-
-    <section class="card" aria-label="Calendar">
-      <h2 class="fold-h"><button type="button" id="calToggle" class="fold-btn" aria-expanded="false" aria-controls="calBody"><span>Calendar</span><span class="fold-chev" aria-hidden="true">⌄</span></button></h2>
-      <div id="calBody" hidden>
-        <div class="cal-nav">
-          <button type="button" id="calPrev" class="icon-btn" aria-label="Previous month">‹</button>
-          <span id="calMonth" class="cal-month" aria-live="polite"></span>
-          <button type="button" id="calNext" class="icon-btn" aria-label="Next month">›</button>
-        </div>
-        <div id="calGrid" class="cal-grid"></div>
-        <div class="cal-key" aria-hidden="true"><span>Less</span><i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i><span>Goal</span></div>
-        <p class="log-tip" id="calSum"></p>
-      </div>
-    </section>
+    </header>
 
     <div id="installHint" class="hint" hidden>
-      <div class="hint-text"><b>Put Water Joy on your Home Screen</b><br>Tap <b>Share</b> ⬆︎ then <b>Add to Home Screen</b>.</div>
-      <button type="button" id="hintClose" class="hint-close" aria-label="Dismiss">✕</button>
+      <span class="hint-em" aria-hidden="true">📲</span>
+      <div><b>Put Water Joy on your Home Screen</b><br>Tap <b>Share</b> then <b>Add to Home Screen</b>.</div>
+      <button type="button" id="hintClose" class="round" aria-label="Dismiss">✕</button>
     </div>
 
-    <footer class="foot">Your data stays on this device.</footer>
+    <section class="block" aria-labelledby="logTitle">
+      <div class="head"><h2 id="logTitle">Today’s drinks</h2><span class="muted" id="lastDrink"></span></div>
+      <ul id="log" class="log card"></ul>
+      <p class="empty" id="logEmpty">Nothing yet. Tap what you drank below, and watch the water rise.</p>
+      <p class="tip-line" id="logTip">Tap a drink to change it, or swipe it left to delete it.</p>
+    </section>
   </main>
+
+  <!-- Progress -->
+  <main class="page" id="page-progress" aria-label="Progress" hidden>
+    <header class="bar-top"><h1>Your progress</h1></header>
+    <section class="stats" id="stats"></section>
+    <section class="card block" aria-labelledby="histTitle">
+      <div class="head"><h2 id="histTitle">Last days</h2>
+        <div class="seg small" id="rangeSeg"><button type="button" data-v="7">Week</button><button type="button" data-v="30">Month</button></div></div>
+      <div id="chart"></div>
+    </section>
+    <section class="card block" aria-labelledby="calMonth">
+      <div class="head"><h2 id="calMonth" aria-live="polite"></h2>
+        <div class="cal-nav"><button type="button" id="calPrev" class="round" aria-label="Previous month">‹</button><button type="button" id="calNext" class="round" aria-label="Next month">›</button></div></div>
+      <div id="calGrid" class="cal-grid"></div>
+      <p class="tip-line" id="calSum"></p>
+    </section>
+    <section class="card block" aria-labelledby="badgeTitle">
+      <div class="head"><h2 id="badgeTitle">Badges</h2><span class="muted" id="badgeCount"></span></div>
+      <div class="badges" id="badges"></div>
+    </section>
+  </main>
+
+  <!-- Settings -->
+  <main class="page" id="page-settings" aria-label="Settings" hidden>
+    <header class="bar-top"><h1>Settings</h1></header>
+
+    <section class="card block">
+      <h2>Daily goal</h2>
+      <div class="stepper"><button type="button" class="step" data-goal="-1" aria-label="Lower goal">−</button>
+        <div class="step-val"><b id="goalVal"></b> <span id="goalUnit"></span></div>
+        <button type="button" class="step" data-goal="1" aria-label="Higher goal">+</button></div>
+      <p class="tip-line" id="goalNote"></p>
+    </section>
+
+    <section class="card block">
+      <h2>Your drinks</h2>
+      <div class="sizes" id="sizes"></div>
+      <p class="tip-line">Tap a size to match your own glass and bottles.</p>
+    </section>
+
+    <section class="card block">
+      <h2>Reminders</h2>
+      <label class="row"><span>Remind me to drink<small id="remindNote"></small></span><input id="setRemind" type="checkbox" role="switch" class="switch"></label>
+      <div id="remindMore">
+        <button type="button" class="btn primary wide" id="allowBtn">Allow alerts</button>
+        <label class="row"><span>After this long without a drink</span>
+          <select id="setInterval"><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option></select></label>
+      </div>
+      <label class="row"><span>I wake up at</span><input id="setWake" type="time"></label>
+      <label class="row"><span>I go to bed at<small>After midnight is fine: the day lasts until then.</small></span><input id="setSleep" type="time"></label>
+    </section>
+
+    <section class="card block">
+      <h2>Your swimmer</h2>
+      <div class="pals" id="palPick" role="radiogroup" aria-label="Your swimmer"></div>
+    </section>
+
+    <section class="card block">
+      <h2>Look and sound</h2>
+      <div class="row"><span>Colour</span><div class="swatches" id="accentPick" role="radiogroup" aria-label="Colour"></div></div>
+      <div class="row"><span>Theme</span><div class="seg" id="themeSeg"><button type="button" data-v="auto">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div></div>
+      <div class="row"><span>Units</span><div class="seg" id="unitSeg"><button type="button" data-v="ml">ml</button><button type="button" data-v="oz">oz</button></div></div>
+      <label class="row"><span>Sounds</span><input id="setSound" type="checkbox" role="switch" class="switch"></label>
+    </section>
+
+    <section class="card block">
+      <h2>Your data</h2>
+      <p class="tip-line">Your drinks are saved only on this phone. Save a backup before you delete the app or change phones.</p>
+      <div class="two"><button type="button" id="exportBtn" class="btn">Save backup</button><button type="button" id="importBtn" class="btn">Restore backup</button></div>
+      <button type="button" id="resetBtn" class="btn danger wide">Erase everything</button>
+    </section>
+  </main>
+
+  <!-- One thumb: add a drink, move between pages -->
+  <div class="quick" id="quick" role="group" aria-label="Add a drink"></div>
+  <nav class="tabs" aria-label="Pages">
+    <button type="button" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.500 4.300 6 7.600 6 11.200a6 6 0 0 1-12 0C6 10.600 8.500 7.300 12 3z"/></svg>Today</button>
+    <button type="button" data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Progress</button>
+    <button type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg>Settings</button>
+  </nav>
 </div>
 
-<nav class="dock" aria-label="Quick add water">
-  <div class="dock-in">
-    <div class="presets" id="presets"></div>
-    <button type="button" id="otherBtn" class="preset other" aria-label="Add another amount"><b>+</b><span>Other</span></button>
-  </div>
-</nav>
+<div id="toast" class="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
+<div id="updateBar" class="update" role="status" hidden><span>A new version is ready</span><button type="button" id="updateBtn" class="btn primary">Refresh</button></div>
 
-<div id="toast" class="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastAct" class="toast-act" hidden></button></div>
-<div id="badgePop" class="badge-pop" role="status" aria-live="polite"><span class="em" id="bpEm"></span><div><b>New badge!</b><span id="bpName"></span></div></div>
-<div id="updateBar" class="update-bar" role="status" hidden><span>A new version is ready</span><button type="button" id="updateBtn" class="btn primary small">Refresh</button></div>
 <div id="backdrop" class="backdrop" hidden></div>
 
-<div id="addSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
-  <div class="card-head"><h2 id="addTitle">Add water</h2><button type="button" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
-  <form id="addForm" autocomplete="off">
-    <div class="stepper">
-      <button type="button" id="stepDown" class="step-btn" aria-label="Less">−</button>
-      <label class="step-val"><input id="addAmt" type="number" inputmode="decimal" min="1" step="any" aria-label="Amount"><span id="addUnit">ml</span></label>
-      <button type="button" id="stepUp" class="step-btn" aria-label="More">+</button>
-    </div>
-    <div class="chips" id="chips"></div>
-    <div class="field" id="addTimeField" hidden><label for="addTime">Time</label><input id="addTime" type="time"></div>
-    <button type="submit" class="btn primary big">Add water</button>
-  </form>
-</div>
+<!-- Add or change a drink -->
+<form id="drinkSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="drinkTitle" autocomplete="off" novalidate hidden>
+  <div class="head"><h2 id="drinkTitle"></h2><button type="button" class="round" data-close aria-label="Close">✕</button></div>
+  <div class="seg wide" id="cupSeg"></div>
+  <div class="pour">
+    <div class="vessel" id="vessel" aria-hidden="true"></div>
+    <div class="parts" id="parts"></div>
+  </div>
+  <div class="stepper"><button type="button" class="step" data-amt="-1" aria-label="Less">−</button>
+    <label class="step-val"><input id="drinkAmt" type="text" inputmode="decimal" enterkeyhint="done" aria-label="Amount"><span id="drinkUnit"></span></label>
+    <button type="button" class="step" data-amt="1" aria-label="More">+</button></div>
+  <div class="when"><div class="seg" id="whenSeg"><button type="button" data-v="0">Now</button><button type="button" data-v="30">30 min ago</button><button type="button" data-v="60">1 h ago</button></div>
+    <input id="drinkTime" type="time" aria-label="Time"></div>
+  <div class="two" id="drinkBtns"><button type="button" id="drinkDelete" class="btn danger">Delete</button><button type="submit" id="drinkSave" class="btn primary"></button></div>
+</form>
 
+<!-- One day -->
 <div id="daySheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="dayTitle" hidden>
-  <div class="card-head"><h2 id="dayTitle">Day</h2><button type="button" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
+  <div class="head"><h2 id="dayTitle"></h2><button type="button" class="round" data-close aria-label="Close">✕</button></div>
   <p class="day-sum" id="daySum"></p>
-  <div class="day-bar" aria-hidden="true"><span id="dayFill"></span></div>
+  <div class="meter" aria-hidden="true"><i id="dayFill"></i></div>
   <ul id="dayLog" class="log"></ul>
-  <div id="dayEmpty" class="empty" hidden>Nothing logged this day.</div>
-  <button type="button" id="dayAdd" class="btn primary big">Add a drink</button>
+  <p id="dayEmpty" class="empty">Nothing logged on this day.</p>
+  <button type="button" id="dayAdd" class="btn primary wide">Add a drink</button>
 </div>
 
-<div id="editSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle" hidden>
-  <div class="card-head"><h2 id="editTitle">Edit drink</h2><button type="button" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
-  <form id="editForm" autocomplete="off">
-    <div class="stepper">
-      <button type="button" id="editDown" class="step-btn" aria-label="Less">−</button>
-      <label class="step-val"><input id="editAmt" type="number" inputmode="decimal" min="1" step="any" aria-label="Amount"><span id="editUnit">ml</span></label>
-      <button type="button" id="editUp" class="step-btn" aria-label="More">+</button>
-    </div>
-    <div class="field"><label for="editTime">Time</label><input id="editTime" type="time"></div>
-    <div class="btn-row">
-      <button type="button" id="editDelete" class="btn danger">Delete</button>
-      <button type="submit" class="btn primary">Save</button>
-    </div>
-  </form>
-</div>
-
-<div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
-  <div class="card-head"><h2 id="sheetTitle">Settings</h2><button type="button" id="sheetClose" class="icon-btn sheet-x" aria-label="Close">✕</button></div>
-
-  <div class="field">
-    <label for="setUnit">Units</label>
-    <select id="setUnit"><option value="ml">Millilitres (ml)</option><option value="oz">Fluid ounces (oz)</option></select>
-  </div>
-  <div class="field">
-    <label id="accentLbl">Colour <span id="accentName" class="muted">Ocean</span></label>
-    <div class="swatches" id="accentPick" role="radiogroup" aria-labelledby="accentLbl"></div>
-  </div>
-  <div class="field">
-    <label for="setGoal">Daily goal <span id="setGoalUnit">ml</span></label>
-    <input id="setGoal" type="number" inputmode="decimal" min="1" step="any">
-  </div>
-  <div class="field">
-    <label>Bottle sizes <span id="setPresetUnit">ml</span></label>
-    <div class="preset-edit" id="presetEdit"></div>
-  </div>
-  <p class="note">The two bottle buttons at the bottom of the screen. Defaults are the Nestlé Pure Life small bottle (600 ml) and large bottle (1.5 L). Change them to match your own bottles.</p>
-  <div class="field-row">
-    <div class="field"><label for="setWake">Wake up</label><input id="setWake" type="time"></div>
-    <div class="field"><label for="setSleep">Bed time</label><input id="setSleep" type="time"></div>
-  </div>
-  <p class="note">Your wake and bed times set the daily pace, so the app can tell if you are ahead or behind. A bed time after midnight (like 3:00 AM) is fine: your day then runs until you go to bed.</p>
-
-  <div class="field switch-field">
-    <label for="setSound">Sounds and vibration</label>
-    <input id="setSound" type="checkbox" role="switch">
-  </div>
-  <div class="field switch-field">
-    <label for="setRemind">Reminders while the app is open</label>
-    <input id="setRemind" type="checkbox" role="switch">
-  </div>
-  <div class="field" id="intervalField">
-    <label for="setInterval">Remind me after</label>
-    <select id="setInterval">
-      <option value="15">15 minutes without a drink</option>
-      <option value="30">30 minutes without a drink</option>
-      <option value="45">45 minutes without a drink</option>
-      <option value="60">1 hour without a drink</option>
-      <option value="90">90 minutes without a drink</option>
-      <option value="120">2 hours without a drink</option>
-    </select>
-  </div>
-  <p class="note" id="remindNote"></p>
-
-  <div class="btn-row">
-    <button type="button" id="exportBtn" class="btn">Export backup</button>
-    <button type="button" id="importBtn" class="btn">Import backup</button>
-  </div>
-  <button type="button" id="resetBtn" class="btn danger wide">Erase all data</button>
+<!-- Small sheet: a size, a badge, a question, the goal party -->
+<div id="miniSheet" class="sheet mini" role="dialog" aria-modal="true" aria-labelledby="miniTitle" hidden>
+  <div class="mini-pic" id="miniPic" aria-hidden="true"></div>
+  <h2 id="miniTitle"></h2>
+  <p id="miniText"></p>
+  <div id="miniBody"></div>
+  <div class="two" id="miniBtns"></div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" hidden>
 
-<div id="celebrate" class="celebrate" role="dialog" aria-modal="true" aria-labelledby="celTitle" hidden>
-  <div class="cel-card">
-    <div class="cel-em" aria-hidden="true">🎉</div>
-    <h2 id="celTitle">Goal reached!</h2>
-    <p class="cel-msg" id="celMsg"></p>
-    <div class="cel-streak" id="celStreak"></div>
-    <div class="cel-btns">
-      <button type="button" id="celShare" class="btn">Share</button>
-      <button type="button" id="celUndo" class="btn ghost">Undo</button>
-    </div>
-    <button type="button" id="celDone" class="btn primary big">Done</button>
-  </div>
-</div>
-
+<script src="core.js"></script>
+<script src="pal.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
