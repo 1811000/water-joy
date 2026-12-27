@@ -19,6 +19,7 @@
   (function () {
     var t = null, a = null;
     try { t = localStorage.getItem('waterlog.theme'); a = localStorage.getItem('waterlog.accent'); } catch (e) {}
+    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('installed');
     if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
     if (a === 'mint' || a === 'sunset' || a === 'berry') document.documentElement.dataset.accent = a;

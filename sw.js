@@ -1,7 +1,7 @@
 // Water Joy service worker: keeps the app on the phone so it opens at once, with or without internet,
 // and shows the water reminders that arrive while the app is closed.
 // Raise VERSION with every change, so phones fetch the new files.
-var VERSION = 'water-v20';
+var VERSION = 'water-v21';
 var PUSH_SERVER = 'https://dailyjoy-push.asser1811.workers.dev';   // the same address is in app.js
 var FILES = ['./', 'index.html', 'styles.css', 'core.js', 'pal.js', 'app.js', 'manifest.webmanifest',
              'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
