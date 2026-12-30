@@ -12,7 +12,7 @@ The sibling of [Daily Joy](https://github.com/1811000/Daily-Joy) and [Basket Joy
 | `sw.js` | Opens the app from the phone's own copy and shows reminders while it is closed |
 
 ## Releasing
-Pushing to `main` updates the installed app. **Raise `VERSION` in `sw.js` with every change**, or phones keep the old files. The app then shows "A new version is ready".
+Pushing to `main` updates the installed app. **Raise `VERSION` in `sw.js` with every change**, or phones keep the old files. The app fetches the new version when it is opened and reloads by itself once nothing is going on.
 
 ## Saved data (on the phone only, never rename these)
 - `waterlog.v1`: `{ settings, days: { "YYYY-MM-DD": [{ id, t, ml, k }] } }`. `k` is 0 small bottle, 1 large bottle, 2 another amount, 3 glass. `settings.goalLog` remembers which goal applied from which day.
