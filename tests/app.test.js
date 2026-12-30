@@ -162,3 +162,19 @@ test('on the Home Screen the page is as tall as the screen, so iPhone leaves no 
   }
   await p.close2();
 });
+test('a new version loads by itself on opening, but never over an open sheet or an Undo', async () => {
+  let v = 1; const extra = { '/sw.js': () => `\n// ${v}`, '/app.js': () => `\nwindow.v = ${v};` };
+  const s = http.createServer((q, r) => { const u = q.url.split('?')[0], f = path.join(root, u.replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(f)] || 'text/plain' }); r.end(e ? '' : extra[u] ? (u === '/sw.js' ? String(d).replace(/water-v\d+/, 'water-v' + (900 + v)) : d + extra[u]()) : d); }); });
+  await new Promise((go) => s.listen(0, go));
+  const ctx = await browser.newContext({ ...devices['iPhone 15'] }), p = await ctx.newPage(); let loads = 0; p.on('load', () => loads++);
+  const at = (n) => p.waitForFunction((n) => window.v === n, n, { timeout: 8000 });
+  await p.goto(`http://localhost:${s.address().port}/`); await p.waitForFunction(() => navigator.serviceWorker.controller); await p.waitForTimeout(700); assert.equal(loads, 1, 'the first visit does not reload');
+  v = 2; await p.reload(); await at(2); await p.waitForTimeout(1200); assert.equal(loads, 3, 'one reload, no loop');
+  // While the app is open: a drink with its Undo, then an open sheet, hold the update back.
+  await p.click('#quick .add:nth-child(1)'); await p.click('.other'); v = 3; await p.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update()));
+  await p.waitForFunction(() => caches.has('water-v903')); await p.waitForTimeout(2500); assert.equal(await p.evaluate(() => window.v), 2);
+  await p.click('#drinkSheet [data-close]'); await at(3); assert.equal(await p.locator('#log .drink').count(), 1);
+  // On Settings it comes back to Settings.
+  await p.click('[data-tab=settings]'); v = 4; await p.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update())); await at(4); assert.equal(await p.locator('#page-settings').isVisible(), true);
+  await ctx.close(); s.close();
+});

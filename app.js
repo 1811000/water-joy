@@ -705,8 +705,10 @@
     return fetch(PUSH_SERVER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { if (!r.ok) throw new Error(path + ' ' + r.status); });
   }
   // Runs straight from a tap: iPhone only asks for permission inside one.
+  var asking = false;   // the phone's own question is on screen
   function allowAlerts() {
     if (!canPush) return;
+    asking = true;
     Promise.resolve(Notification.requestPermission()).then(function (p) {
       if (p !== 'granted') { renderRemind(); return; }
       return navigator.serviceWorker.ready.then(function (r) {
@@ -715,7 +717,7 @@
         if (!set().remind) { stopPush(); return; }   // switched off while waiting
         put(PUSH_KEY, '1'); renderRemind(); toast('Reminders are on 🔔');
       });
-    }).catch(function () { renderRemind(); toast('Alerts could not be turned on. Check your internet and try again.'); });
+    }).catch(function () { renderRemind(); toast('Alerts could not be turned on. Check your internet and try again.'); }).then(function () { asking = false; });
   }
   function sendTimes() {
     return subscription().then(function (sub) {
@@ -752,7 +754,7 @@
   /* ---------- keeping up with the clock, other windows and new versions ---------- */
   setInterval(function () { if (shownDay !== today()) render(); else if (tab === 'today') renderHero(); nudge(); }, 30000);
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { flushPush(); if (newVersion && !openId) location.reload(); return; }
+    if (document.hidden) { flushPush(); renew(); return; }
     render(); flushPush(); clearAlerts();
     if (reg) reg.update().catch(function () {});
   });
@@ -763,16 +765,28 @@
   $('installHint').hidden = !ios || installed || get('waterlog.hint') === '1';
   $('hintClose').addEventListener('click', function () { $('installHint').hidden = true; put('waterlog.hint', '1'); });
 
-  var reg = null, newVersion = false;
+  // A new version loads by itself as soon as nothing is going on: no open sheet, no Undo on screen, no typing, no finger on the page.
+  var reg = null, newVersion = 0, lastTouch = 0;
+  ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'scroll'].forEach(function (n) { document.addEventListener(n, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
+  function busy() {
+    var a = document.activeElement;
+    return !!openId || asking || $('toast').classList.contains('show') || (a && a.matches('input:not([type="checkbox"]), select')) || (!document.hidden && Date.now() - lastTouch < 1500);
+  }
+  function renew() {
+    if (!newVersion || busy()) return;
+    clearInterval(newVersion); newVersion = 0;
+    try { sessionStorage.setItem('waterlog.tab', tab); } catch (e) {}   // come back to the same page
+    location.reload();
+  }
   if ('serviceWorker' in navigator) {
     var had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(function (r) { reg = r; }).catch(function () {});
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (had) { newVersion = true; $('updateBar').hidden = false; } had = true; });
-    $('updateBtn').addEventListener('click', function () { location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (had && !newVersion) { newVersion = setInterval(renew, 500); renew(); } had = true; });
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
 
   syncBadges();   // badges earned before this version count quietly
+  try { if ($('page-' + sessionStorage.getItem('waterlog.tab'))) tab = sessionStorage.getItem('waterlog.tab'); sessionStorage.removeItem('waterlog.tab'); } catch (e) {}
   renderQuick(); showTab(); render(); safetyCopy();
   pushDue = pushOn(); flushPush(); clearAlerts();
   requestAnimationFrame(function () { requestAnimationFrame(function () { document.body.classList.add('ready'); }); });
